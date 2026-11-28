@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js
+.next/
+out/
+build/
+
+# Environment & Secrets
+.env
+.env*.local
+
+# Local Database & Generated Data
+prisma/*.db
+prisma/*.db-journal
+data/private/
+resumes/private/
+
+# Logs & Debug
+npm-debug.log*
+*.log
+.DS_Store
+tsconfig.tsbuildinfo
+next-env.d.ts

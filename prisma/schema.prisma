@@ -1,0 +1,184 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model CandidateProfile {
+  id                     String   @id @default("default")
+  fullName               String
+  email                  String
+  phone                  String
+  currentCity            String
+  currentCountry         String   @default("India")
+  linkedinUrl            String
+  githubUrl              String
+  portfolioUrl           String
+  currentEmployer        String
+  currentTitle           String
+  totalExperienceYears   Float
+  noticePeriodDays       Int
+  availabilityNote       String
+  currentFixedCtc        String
+  currentVariableCtc     String
+  targetTotalCtc         String
+  minAcceptableCtc       String
+  ctcConfidential        Boolean  @default(true)
+  preferredTitlesJson    String   // JSON string[]
+  preferredLocationsJson String   // JSON string[]
+  remotePreference       String   // remote | hybrid | onsite | flexible
+  relocationWilling      Boolean  @default(true)
+  excludedCompaniesJson  String   // JSON string[]
+  dailyApplicationCap    Int      @default(10)
+  automationLevel        Int      @default(1) // 0=Discovery, 1=Prep, 2=FormAssist, 3=ApprovedSubmit
+  automationPaused       Boolean  @default(false)
+  digestEmail            String
+  digestEnabled          Boolean  @default(true)
+  isConfirmedByUser      Boolean  @default(false)
+  updatedAt              DateTime @updatedAt
+}
+
+model Skill {
+  id              String  @id @default(cuid())
+  name            String  @unique
+  category        String  // BACKEND | DATABASES | CLOUD_DEVOPS | FRONTEND
+  proficiency     String  // Expert | Advanced | Intermediate | Familiar
+  years           Float?
+  evidenceProject String
+  experienceType  String  // professional | personal | learning
+}
+
+model Achievement {
+  id              String @id @default(cuid())
+  title           String
+  project         String
+  role            String
+  technologies    String // comma-separated
+  resumeBullet    String
+  interviewNotes  String
+  metricsVerified Boolean @default(false)
+}
+
+model AnswerEntry {
+  id        String   @id @default(cuid())
+  question  String   @unique
+  category  String   // general | compensation | availability | behavioral | technical
+  answer    String
+  verified  Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
+
+model CompanyWatchlist {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  atsType     String    // greenhouse | lever | ashby | workday | custom
+  boardToken  String    // e.g. Greenhouse/Lever/Ashby slug
+  careersUrl  String
+  priority    String    @default("high") // high | medium | low
+  industry    String    @default("")
+  location    String    @default("")
+  enabled     Boolean   @default(true)
+  lastChecked DateTime?
+  notes       String    @default("")
+}
+
+model Job {
+  id               String       @id @default(cuid())
+  dedupeKey        String       @unique
+  externalId       String?
+  source           String       // greenhouse | lever | ashby | gmail_alert | manual
+  ats              String?
+  company          String
+  title            String
+  location         String
+  workArrangement  String       @default("unknown") // remote | hybrid | onsite | unknown
+  employmentType   String       @default("full-time")
+  experienceRange  String?
+  salaryRange      String?
+  description      String
+  url              String
+  applyUrl         String?
+  postedAt         DateTime?
+  firstSeenAt      DateTime     @default(now())
+  lastSeenAt       DateTime     @default(now())
+  isSuspicious     Boolean      @default(false)
+  suspiciousReason String?
+  status           String       @default("Discovered")
+  match            JobMatch?
+  application      Application?
+}
+
+model JobMatch {
+  id                   String   @id @default(cuid())
+  jobId                String   @unique
+  job                  Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  totalScore           Int
+  skillScore           Int
+  experienceScore      Int
+  responsibilitiesScore Int
+  roleScore            Int
+  locationScore        Int
+  compensationScore    Int
+  recommendation       String   // Excellent | Strong | Good | Weak | Reject
+  matchingSkillsJson   String   // JSON string[]
+  missingSkillsJson    String   // JSON string[]
+  mandatoryGapsJson    String   // JSON string[]
+  reasoning            String
+  confidence           String   @default("medium") // high | medium | low
+  suggestedVariant     String   // Backend .NET | Full Stack .NET + React | Cloud / Backend | General SWE
+  suggestedAction      String   // Shortlist | Review | Reject
+  createdAt            DateTime @default(now())
+}
+
+model Application {
+  id                 String     @id @default(cuid())
+  jobId              String     @unique
+  job                Job        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  status             String     @default("Shortlisted")
+  resumeVariant      String
+  tailoredSummary    String?
+  draftAnswersJson   String?    // JSON array of { question, answer, needsUserInput }
+  appliedAt          DateTime?
+  confirmationRef    String?
+  notes              String     @default("")
+  updatedAt          DateTime   @updatedAt
+  followUps          FollowUp[]
+}
+
+model FollowUp {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  dueDate       DateTime
+  action        String
+  status        String      @default("pending") // pending | done | skipped
+}
+
+model ResumeVariant {
+  id                String   @id @default(cuid())
+  name              String   @unique // Backend .NET | Full Stack .NET + React | Cloud / Backend | General SWE
+  targetRole        String
+  summary           String
+  highlightedSkills String   // comma-separated
+  bulletsJson       String   // JSON string[]
+  filePath          String?  // optional uploaded PDF path or external link
+  isDefault         Boolean  @default(false)
+  active            Boolean  @default(true)
+  updatedAt         DateTime @updatedAt
+}
+
+model RunLog {
+  id              String   @id @default(cuid())
+  runType         String   // manual_scan | scheduled_scan | gmail_digest | gemini_score
+  status          String   // success | partial | failed
+  jobsFound       Int      @default(0)
+  jobsNew         Int      @default(0)
+  jobsShortlisted Int      @default(0)
+  durationMs      Int      @default(0)
+  summary         String
+  detailsJson     String?
+  createdAt       DateTime @default(now())
+}

@@ -1,0 +1,287 @@
+import { prisma } from "./prisma";
+import {
+  NormalizedJobInput,
+  buildDedupeKey,
+  checkDeterministicEligibility,
+  detectSuspiciousJob,
+} from "./filters";
+import { CandidateMatchContext, scoreJobWithGemini } from "./gemini";
+import { fetchWatchlistCompanyJobs } from "./discovery";
+import { sendDailyDigestEmail } from "./gmail";
+
+export async function getCandidateContext(): Promise<{
+  context: CandidateMatchContext;
+  excludedCompanies: string[];
+  digestEmail: string;
+  digestEnabled: boolean;
+}> {
+  const profile = await prisma.candidateProfile.findUnique({
+    where: { id: "default" },
+  });
+  const skills = await prisma.skill.findMany();
+
+  if (!profile) {
+    throw new Error("Candidate profile not seeded. Run npm run db:seed first.");
+  }
+
+  return {
+    context: {
+      currentTitle: profile.currentTitle,
+      currentEmployer: profile.currentEmployer,
+      totalExperienceYears: profile.totalExperienceYears,
+      preferredTitles: safeParseArray(profile.preferredTitlesJson),
+      preferredLocations: safeParseArray(profile.preferredLocationsJson),
+      remotePreference: profile.remotePreference,
+      skills: skills.map((s) => ({
+        name: s.name,
+        category: s.category,
+        proficiency: s.proficiency,
+        years: s.years,
+      })),
+    },
+    excludedCompanies: safeParseArray(profile.excludedCompaniesJson),
+    digestEmail: profile.digestEmail,
+    digestEnabled: profile.digestEnabled,
+  };
+}
+
+export function safeParseArray(json: string): string[] {
+  try {
+    const parsed = JSON.parse(json);
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function ingestAndScoreJob(
+  input: NormalizedJobInput,
+  options?: { maxAgeHours?: number }
+): Promise<{ status: "created" | "duplicate" | "filtered" | "suspicious"; jobId?: string; score?: number }> {
+  const dedupeKey = buildDedupeKey(input);
+  const existing = await prisma.job.findUnique({ where: { dedupeKey } });
+
+  if (existing) {
+    await prisma.job.update({
+      where: { id: existing.id },
+      data: { lastSeenAt: new Date() },
+    });
+    return { status: "duplicate", jobId: existing.id };
+  }
+
+  const { context, excludedCompanies } = await getCandidateContext();
+  const suspicious = detectSuspiciousJob(input);
+  const eligibility = checkDeterministicEligibility(input, {
+    excludedCompanies,
+    maxAgeHours: options?.maxAgeHours,
+  });
+
+  const initialStatus = suspicious.isSuspicious
+    ? "Rejected"
+    : !eligibility.eligible
+      ? "Rejected"
+      : "Discovered";
+
+  const job = await prisma.job.create({
+    data: {
+      dedupeKey,
+      externalId: input.externalId,
+      source: input.source,
+      ats: input.ats,
+      company: input.company,
+      title: input.title,
+      location: input.location,
+      workArrangement: input.workArrangement ?? "unknown",
+      employmentType: input.employmentType ?? "full-time",
+      experienceRange: input.experienceRange,
+      salaryRange: input.salaryRange,
+      description: input.description,
+      url: input.url,
+      applyUrl: input.applyUrl ?? input.url,
+      postedAt: input.postedAt,
+      isSuspicious: suspicious.isSuspicious,
+      suspiciousReason: suspicious.reason ?? eligibility.reason,
+      status: initialStatus,
+    },
+  });
+
+  if (suspicious.isSuspicious || !eligibility.eligible) {
+    return { status: suspicious.isSuspicious ? "suspicious" : "filtered", jobId: job.id };
+  }
+
+  const analysis = await scoreJobWithGemini(
+    {
+      company: job.company,
+      title: job.title,
+      location: job.location,
+      workArrangement: job.workArrangement,
+      salaryRange: job.salaryRange,
+      description: job.description,
+    },
+    context
+  );
+
+  await prisma.jobMatch.create({
+    data: {
+      jobId: job.id,
+      totalScore: analysis.totalScore,
+      skillScore: analysis.skillScore,
+      experienceScore: analysis.experienceScore,
+      responsibilitiesScore: analysis.responsibilitiesScore,
+      roleScore: analysis.roleScore,
+      locationScore: analysis.locationScore,
+      compensationScore: analysis.compensationScore,
+      recommendation: analysis.recommendation,
+      matchingSkillsJson: JSON.stringify(analysis.matchingSkills),
+      missingSkillsJson: JSON.stringify(analysis.missingSkills),
+      mandatoryGapsJson: JSON.stringify(analysis.mandatoryGaps),
+      reasoning: analysis.reasoning,
+      confidence: analysis.confidence,
+      suggestedVariant: analysis.suggestedVariant,
+      suggestedAction: analysis.suggestedAction,
+    },
+  });
+
+  const finalStatus =
+    analysis.totalScore >= 70 ? "Shortlisted" : analysis.totalScore >= 60 ? "Evaluated" : "Rejected";
+
+  await prisma.job.update({
+    where: { id: job.id },
+    data: { status: finalStatus },
+  });
+
+  if (analysis.totalScore >= 70) {
+    await prisma.application.create({
+      data: {
+        jobId: job.id,
+        status: "Shortlisted",
+        resumeVariant: analysis.suggestedVariant,
+      },
+    });
+  }
+
+  return { status: "created", jobId: job.id, score: analysis.totalScore };
+}
+
+export async function runWatchlistScan(options?: {
+  sendEmail?: boolean;
+  maxAgeHours?: number;
+  runType?: "manual_scan" | "scheduled_scan";
+}) {
+  const startedAt = Date.now();
+  const profile = await prisma.candidateProfile.findUnique({ where: { id: "default" } });
+  if (options?.runType === "scheduled_scan" && profile?.automationPaused) {
+    const runLog = await prisma.runLog.create({
+      data: {
+        runType: "scheduled_scan",
+        status: "skipped",
+        durationMs: 0,
+        summary: "Scheduled scan skipped because automation is currently paused.",
+      },
+    });
+    return { runLog, errors: [], emailResult: undefined };
+  }
+
+  const companies = await prisma.companyWatchlist.findMany({
+    where: { enabled: true },
+  });
+
+  let jobsFound = 0;
+  let jobsNew = 0;
+  let jobsShortlisted = 0;
+  const errors: string[] = [];
+  const companyBreakdown: Array<{ company: string; found: number; error?: string }> = [];
+
+  for (const company of companies) {
+    try {
+      const fetched = await fetchWatchlistCompanyJobs(company);
+      jobsFound += fetched.length;
+      companyBreakdown.push({ company: company.name, found: fetched.length });
+
+      for (const item of fetched) {
+        const res = await ingestAndScoreJob(item, { maxAgeHours: options?.maxAgeHours ?? 48 });
+        if (res.status === "created") {
+          jobsNew += 1;
+          if ((res.score ?? 0) >= 70) {
+            jobsShortlisted += 1;
+          }
+        }
+      }
+
+      await prisma.companyWatchlist.update({
+        where: { id: company.id },
+        data: { lastChecked: new Date() },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      errors.push(`${company.name}: ${msg}`);
+      companyBreakdown.push({ company: company.name, found: 0, error: msg });
+    }
+  }
+
+  const status =
+    errors.length === 0 ? "success" : errors.length < companies.length ? "partial" : "failed";
+  const summary =
+    companies.length === 0
+      ? "No enabled watchlist companies. Enable or add a company in Automation & Sources."
+      : `Scanned ${companies.length} companies. Found ${jobsFound}, new ${jobsNew}, shortlisted ${jobsShortlisted}.${
+          errors.length > 0 ? ` Errors: ${errors.join("; ")}` : ""
+        }`;
+
+  const runLog = await prisma.runLog.create({
+    data: {
+      runType: options?.runType ?? "manual_scan",
+      status,
+      jobsFound,
+      jobsNew,
+      jobsShortlisted,
+      durationMs: Date.now() - startedAt,
+      summary,
+      detailsJson: JSON.stringify(companyBreakdown),
+    },
+  });
+
+  let emailResult: { sent: boolean; reason?: string } | undefined;
+  if (options?.sendEmail) {
+    const { digestEmail, digestEnabled } = await getCandidateContext();
+    if (digestEnabled && digestEmail && !digestEmail.includes("example.com")) {
+      const topMatches = await prisma.job.findMany({
+        where: { status: "Shortlisted" },
+        include: { match: true },
+        orderBy: { firstSeenAt: "desc" },
+        take: 10,
+      });
+
+      const awaitingCount = await prisma.application.count({
+        where: { status: { in: ["Shortlisted", "Application Prepared", "Awaiting Approval"] } },
+      });
+
+      emailResult = await sendDailyDigestEmail({
+        recipient: digestEmail,
+        totalFound: jobsFound,
+        uniqueNew: jobsNew,
+        shortlistedCount: jobsShortlisted,
+        awaitingActionCount: awaitingCount,
+        topJobs: topMatches
+          .filter((j) => j.match)
+          .map((j) => ({
+            company: j.company,
+            title: j.title,
+            location: j.location,
+            score: j.match!.totalScore,
+            recommendation: j.match!.recommendation,
+            reasoning: j.match!.reasoning,
+            suggestedVariant: j.match!.suggestedVariant,
+            url: j.url,
+          })),
+      });
+    } else {
+      emailResult = {
+        sent: false,
+        reason: "Confirm a real Digest Email in Profile before sending.",
+      };
+    }
+  }
+
+  return { runLog, errors, emailResult };
+}
