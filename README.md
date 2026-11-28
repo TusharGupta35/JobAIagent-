@@ -26,7 +26,7 @@ Designed to prioritize **relevance, truthfulness, account safety, and transparen
 - **Password-Protected Access (`/login`)**
   - All dashboard pages and `/api/*` endpoints are protected via Next.js middleware and an HMAC-signed `HttpOnly` session cookie validated against `DASHBOARD_PASSWORD` in `.env`.
 - **Multi-Theme & Dual Layout UI**
-  - Switch live between **4 dark themes** (*Abyssal Cyan* default, *Royal Obsidian*, *Crimson Carbon*, *Titanium Slate*) and **2 UI layouts** (*Command Sidebar* & *Executive Topbar*).
+  - Switch live between **4 dark themes** (*Abyssal Cyan* default, *Titanium Slate*, *Cobalt Night*, *Carbon Gold*) and **2 UI layouts** (*Command Sidebar* & *Executive Topbar*).
 
 ---
 

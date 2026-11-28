@@ -2,14 +2,14 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 
-export type ThemeId = "cyan" | "violet" | "crimson" | "titanium";
+export type ThemeId = "cyan" | "titanium" | "cobalt" | "gold";
 export type LayoutMode = "sidebar" | "topbar";
 
 export const THEMES: Array<{ id: ThemeId; label: string; swatch: string }> = [
   { id: "cyan", label: "Abyssal Cyan", swatch: "#06b6d4" },
-  { id: "violet", label: "Royal Obsidian", swatch: "#8b5cf6" },
-  { id: "crimson", label: "Crimson Carbon", swatch: "#f43f5e" },
   { id: "titanium", label: "Titanium Slate", swatch: "#38bdf8" },
+  { id: "cobalt", label: "Cobalt Night", swatch: "#3b82f6" },
+  { id: "gold", label: "Carbon Gold", swatch: "#eab308" },
 ];
 
 interface ThemeContextValue {

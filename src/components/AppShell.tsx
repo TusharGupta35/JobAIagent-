@@ -16,6 +16,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { THEMES, ThemeId, useTheme } from "./ThemeProvider";
+import { RouteLoadingView } from "./RouteLoadingView";
 
 const navItems = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
@@ -34,8 +35,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     name: "Candidate",
     title: "Software Engineer",
   });
+  const [navigatingLabel, setNavigatingLabel] = useState<string | null>(null);
 
   useEffect(() => {
+    setNavigatingLabel(null);
     if (pathname === "/login") return;
     fetch("/api/profile")
       .then((r) => (r.ok ? r.json() : null))
@@ -50,6 +53,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   }, [pathname]);
 
+  function startNav(href: string, label: string) {
+    if (href !== pathname) {
+      setNavigatingLabel(`Loading ${label}...`);
+    }
+  }
+
   if (pathname === "/login") {
     return <>{children}</>;
   }
@@ -63,14 +72,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (layout === "topbar") {
     return (
       <div className="min-h-screen flex flex-col">
+        {navigatingLabel && (
+          <div className="fixed top-0 left-0 right-0 z-50 h-1 overflow-hidden bg-transparent">
+            <div
+              className="h-full w-2/3 animate-pulse rounded-r-full"
+              style={{ backgroundColor: "var(--accent)" }}
+            />
+          </div>
+        )}
         <header className="no-print sticky top-0 z-30 border-b surface-shell backdrop-blur-md">
           <div className="max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
             <div className="flex items-center gap-6">
-              <Link href="/" className="flex items-center gap-2.5">
+              <Link
+                href="/"
+                onClick={() => startNav("/", "Overview")}
+                className="flex items-center gap-2.5"
+              >
                 <img
                   src="/avatar.jpg"
                   alt={candidate.name}
-                  className="h-8 w-8 rounded-full object-cover border-2"
+                  className="h-9 w-9 rounded-full object-cover border-2"
                   style={{ borderColor: "var(--accent)" }}
                 />
                 <span className="font-bold tracking-tight text-sm sm:text-base">
@@ -86,6 +107,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <Link
                       key={item.href}
                       href={item.href}
+                      onClick={() => startNav(item.href, item.label)}
                       className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                         active ? "accent-pill" : "text-secondary hover:opacity-90"
                       }`}
@@ -127,6 +149,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={() => startNav(item.href, item.label)}
                   className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
                     active ? "accent-pill" : "text-secondary"
                   }`}
@@ -139,13 +162,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-[1800px] mx-auto p-6 sm:p-8 lg:px-10">{children}</main>
+        <main className="flex-1 w-full max-w-[1800px] mx-auto p-6 sm:p-8 lg:px-10">
+          {navigatingLabel ? <RouteLoadingView label={navigatingLabel} /> : children}
+        </main>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row">
+      {navigatingLabel && (
+        <div className="fixed top-0 left-0 right-0 z-50 h-1 overflow-hidden bg-transparent">
+          <div
+            className="h-full w-2/3 animate-pulse rounded-r-full"
+            style={{ backgroundColor: "var(--accent)" }}
+          />
+        </div>
+      )}
       <aside className="no-print w-full md:w-64 shrink-0 border-b md:border-b-0 md:border-r surface-shell p-5 flex flex-col justify-between md:min-h-screen">
         <div>
           <div className="mb-6 space-y-4">
@@ -164,15 +197,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <Link
               href="/profile"
-              className="surface-subcard flex items-center gap-3 rounded-xl p-2.5 hover:opacity-90 transition-opacity"
+              onClick={() => startNav("/profile", "Profile")}
+              className="surface-subcard flex flex-col items-center text-center gap-2.5 rounded-xl p-4 hover:opacity-90 transition-opacity"
             >
               <img
                 src="/avatar.jpg"
                 alt={candidate.name}
-                className="h-11 w-11 rounded-full object-cover shrink-0 border-2"
+                className="h-20 w-20 rounded-full object-cover shrink-0 border-2 shadow-md"
                 style={{ borderColor: "var(--accent)" }}
               />
-              <div className="min-w-0">
+              <div className="min-w-0 w-full">
                 <div className="text-sm font-semibold truncate">{candidate.name}</div>
                 <div className="text-[11px] text-secondary truncate">{candidate.title}</div>
               </div>
@@ -187,6 +221,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={() => startNav(item.href, item.label)}
                   className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                     active ? "accent-pill" : "text-secondary hover:opacity-90"
                   }`}
@@ -229,7 +264,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <main className="flex-1 min-w-0 w-full p-6 sm:p-8 lg:px-10">
-        <div className="w-full max-w-[1800px] mx-auto">{children}</div>
+        <div className="w-full max-w-[1800px] mx-auto">
+          {navigatingLabel ? <RouteLoadingView label={navigatingLabel} /> : children}
+        </div>
       </main>
     </div>
   );
