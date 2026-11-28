@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { BarChart3, TrendingUp, Target, Bell, Check, Radar } from "lucide-react";
+import { InfoBadge } from "./InfoBadge";
 import type { DashboardAnalytics } from "@/lib/analytics";
 
 export function AnalyticsPanel({ analytics }: { analytics: DashboardAnalytics }) {
@@ -28,9 +29,12 @@ export function AnalyticsPanel({ analytics }: { analytics: DashboardAnalytics })
       {/* Conversion & Profile Performance Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="surface-card rounded-xl p-4">
-          <div className="text-xs font-medium text-secondary flex items-center gap-1.5">
-            <Target className="h-3.5 w-3.5" style={{ color: "var(--accent-text)" }} />
-            Avg Match Score
+          <div className="text-xs font-medium text-secondary flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5">
+              <Target className="h-3.5 w-3.5" style={{ color: "var(--accent-text)" }} />
+              Avg Match Score
+            </span>
+            <InfoBadge text="Mean 0–100 Gemini fit score across all evaluated jobs (Skills 35, Experience 20, Work 20, Role 10, Location 10, Comp 5)." />
           </div>
           <div className="text-2xl font-bold mt-1.5">
             {analytics.avgMatchScore !== null ? `${analytics.avgMatchScore}/100` : "—"}
@@ -39,27 +43,36 @@ export function AnalyticsPanel({ analytics }: { analytics: DashboardAnalytics })
         </div>
 
         <div className="surface-card rounded-xl p-4">
-          <div className="text-xs font-medium text-secondary flex items-center gap-1.5">
-            <TrendingUp className="h-3.5 w-3.5" style={{ color: "var(--accent-text)" }} />
-            Shortlist Rate
+          <div className="text-xs font-medium text-secondary flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5">
+              <TrendingUp className="h-3.5 w-3.5" style={{ color: "var(--accent-text)" }} />
+              Shortlist Rate
+            </span>
+            <InfoBadge text="Percentage of discovered jobs that scored 70+ or moved into Shortlisted, Prepared, Applied, or Interview stages." />
           </div>
           <div className="text-2xl font-bold mt-1.5">{analytics.shortlistRate}%</div>
           <div className="text-[11px] text-muted mt-0.5">Jobs scoring 70+ / relevant</div>
         </div>
 
         <div className="surface-card rounded-xl p-4">
-          <div className="text-xs font-medium text-secondary flex items-center gap-1.5">
-            <BarChart3 className="h-3.5 w-3.5" style={{ color: "var(--accent-text)" }} />
-            Response Rate
+          <div className="text-xs font-medium text-secondary flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5">
+              <BarChart3 className="h-3.5 w-3.5" style={{ color: "var(--accent-text)" }} />
+              Response Rate
+            </span>
+            <InfoBadge text="Percentage of submitted applications that progressed to Assessment, Recruiter Screen, Interview, or Offer." />
           </div>
           <div className="text-2xl font-bold mt-1.5">{analytics.responseRate}%</div>
           <div className="text-[11px] text-muted mt-0.5">Screens & interviews / applied</div>
         </div>
 
         <div className="surface-card rounded-xl p-4">
-          <div className="text-xs font-medium text-secondary flex items-center gap-1.5">
-            <Bell className="h-3.5 w-3.5" style={{ color: "var(--accent-text)" }} />
-            Follow-ups Due
+          <div className="text-xs font-medium text-secondary flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5">
+              <Bell className="h-3.5 w-3.5" style={{ color: "var(--accent-text)" }} />
+              Follow-ups Due
+            </span>
+            <InfoBadge text="Count of open follow-up reminders you scheduled for applied jobs in Applied & Status." />
           </div>
           <div className="text-2xl font-bold mt-1.5">{followUps.length}</div>
           <div className="text-[11px] text-muted mt-0.5">Pending outreach reminders</div>
@@ -72,7 +85,10 @@ export function AnalyticsPanel({ analytics }: { analytics: DashboardAnalytics })
         <section className="surface-card rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="font-semibold text-sm">Match Score Distribution</h3>
+              <h3 className="font-semibold text-sm flex items-center gap-1.5">
+                Match Score Distribution
+                <InfoBadge text="Shows how your discovered jobs spread across fit bands: 90–100 (Excellent), 80–89 (Strong), 70–79 (Good), 60–69 (Weak), and <60 (Reject)." />
+              </h3>
               <p className="text-xs text-muted">Role fit breakdown across scored jobs</p>
             </div>
             <span className="accent-pill rounded-full px-2.5 py-0.5 text-[11px] font-medium">
@@ -114,7 +130,10 @@ export function AnalyticsPanel({ analytics }: { analytics: DashboardAnalytics })
         <section className="surface-card rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="font-semibold text-sm">Pipeline Conversion Funnel</h3>
+              <h3 className="font-semibold text-sm flex items-center gap-1.5">
+                Pipeline Conversion Funnel
+                <InfoBadge text="Tracks step-by-step drop-off from Discovered jobs through AI Scoring, Shortlisting, Applying, Interviews, and Offers." />
+              </h3>
               <p className="text-xs text-muted">Discovery to interview progression</p>
             </div>
             <span className="text-xs text-secondary">Live Stages</span>
@@ -153,6 +172,7 @@ export function AnalyticsPanel({ analytics }: { analytics: DashboardAnalytics })
             <h3 className="font-semibold text-sm flex items-center gap-1.5">
               <Radar className="h-4 w-4" style={{ color: "var(--accent-text)" }} />
               Agent Scan Performance
+              <InfoBadge text="Compares total jobs found vs. 70+ shortlisted roles across your last 8 scheduled or manual automation runs." />
             </h3>
             <span className="text-[11px] text-muted">Last {analytics.runSeries.length} runs</span>
           </div>
@@ -225,7 +245,10 @@ export function AnalyticsPanel({ analytics }: { analytics: DashboardAnalytics })
 
         {/* Source Mix & Top JD Skill Gaps */}
         <section className="surface-card rounded-xl p-5 space-y-4">
-          <h3 className="font-semibold text-sm">Market Insights & Sources</h3>
+          <h3 className="font-semibold text-sm flex items-center gap-1.5">
+            Market Insights & Sources
+            <InfoBadge text="Shows the skills most frequently requested in JDs that are missing from your profile, plus job counts per discovery source." />
+          </h3>
 
           <div className="space-y-2">
             <div className="text-[11px] uppercase tracking-wider text-muted">
@@ -269,7 +292,10 @@ export function AnalyticsPanel({ analytics }: { analytics: DashboardAnalytics })
         {/* Pending Follow-Up Reminders */}
         <section className="surface-card rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="font-semibold text-sm">Follow-Up Reminders</h3>
+            <h3 className="font-semibold text-sm flex items-center gap-1.5">
+              Follow-Up Reminders
+              <InfoBadge text="Shows upcoming follow-up tasks for your applications. Click the check button once you've sent a follow-up." />
+            </h3>
             <span className="text-[11px] text-muted">{followUps.length} pending</span>
           </div>
 

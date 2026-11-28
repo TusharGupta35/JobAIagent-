@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink, LayoutList, Kanban, Bell, Check, Trash2, Plus, RefreshCw } from "lucide-react";
+import { InfoBadge } from "./InfoBadge";
 
 const STAGES = [
   "Shortlisted",
@@ -228,19 +229,31 @@ export function TrackerClient({
       {/* Pipeline Counters */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="surface-card rounded-xl p-3.5">
-          <div className="text-xs text-secondary">Queue / Prep</div>
+          <div className="flex items-center justify-between text-xs text-secondary">
+            <span>Queue / Prep</span>
+            <InfoBadge text="Jobs in Shortlisted, Application Prepared, or Awaiting Approval stages ready for you to submit." />
+          </div>
           <div className="text-2xl font-bold mt-0.5">{stageCounts.pending}</div>
         </div>
         <div className="surface-card rounded-xl p-3.5">
-          <div className="text-xs text-secondary">Applied / OA</div>
+          <div className="flex items-center justify-between text-xs text-secondary">
+            <span>Applied / OA</span>
+            <InfoBadge text="Applications you have submitted or that have progressed to an Online Assessment." />
+          </div>
           <div className="text-2xl font-bold mt-0.5">{stageCounts.applied}</div>
         </div>
         <div className="surface-card rounded-xl p-3.5">
-          <div className="text-xs text-secondary">Interviewing</div>
+          <div className="flex items-center justify-between text-xs text-secondary">
+            <span>Interviewing</span>
+            <InfoBadge text="Active opportunities currently in Recruiter Screen or technical Interview stages." />
+          </div>
           <div className="text-2xl font-bold mt-0.5">{stageCounts.interviews}</div>
         </div>
         <div className="surface-card rounded-xl p-3.5">
-          <div className="text-xs text-secondary">Offers</div>
+          <div className="flex items-center justify-between text-xs text-secondary">
+            <span>Offers</span>
+            <InfoBadge text="Applications that reached the Offer stage." />
+          </div>
           <div className="text-2xl font-bold mt-0.5">{stageCounts.offers}</div>
         </div>
       </div>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getDashboardAnalytics } from "@/lib/analytics";
 import { AnalyticsPanel } from "@/components/AnalyticsPanel";
+import { InfoBadge } from "@/components/InfoBadge";
 import { AlertTriangle, CheckCircle2, ArrowRight, Activity, FileText } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -118,10 +119,30 @@ export default async function OverviewPage() {
 
       {/* Metrics */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricCard title="Jobs Discovered" value={totalJobs} sub={`${watchlistCount} enabled boards`} />
-        <MetricCard title="Shortlisted (70+)" value={shortlistedJobs} sub="Ready for action" />
-        <MetricCard title="Applications Sent" value={applicationsCount} sub="Tracked submissions" />
-        <MetricCard title="Active Interviews" value={interviewsCount} sub="Screens & interviews" />
+        <MetricCard
+          title="Jobs Discovered"
+          value={totalJobs}
+          sub={`${watchlistCount} enabled boards`}
+          info="Total unique jobs saved across your enabled watchlist boards, public tech feeds, Gmail job alerts, and manual JD checks."
+        />
+        <MetricCard
+          title="Shortlisted (70+)"
+          value={shortlistedJobs}
+          sub="Ready for action"
+          info="Jobs currently in Shortlisted status after scoring 70+ out of 100 or being manually shortlisted for review."
+        />
+        <MetricCard
+          title="Applications Sent"
+          value={applicationsCount}
+          sub="Tracked submissions"
+          info="Applications marked as Applied manually in Jobs/Tracker or automatically synced from confirmation emails in Gmail."
+        />
+        <MetricCard
+          title="Active Interviews"
+          value={interviewsCount}
+          sub="Screens & interviews"
+          info="Applications currently in Recruiter Screen or Interview stages."
+        />
       </section>
 
       {/* Analytics Charts & Insights */}
@@ -197,10 +218,23 @@ export default async function OverviewPage() {
   );
 }
 
-function MetricCard({ title, value, sub }: { title: string; value: number; sub: string }) {
+function MetricCard({
+  title,
+  value,
+  sub,
+  info,
+}: {
+  title: string;
+  value: number;
+  sub: string;
+  info: string;
+}) {
   return (
     <div className="surface-card rounded-xl p-4">
-      <div className="text-xs font-medium text-secondary">{title}</div>
+      <div className="flex items-center justify-between gap-2 text-xs font-medium text-secondary">
+        <span>{title}</span>
+        <InfoBadge text={info} />
+      </div>
       <div className="text-3xl font-bold mt-1">{value}</div>
       <div className="text-xs text-muted mt-1">{sub}</div>
     </div>
