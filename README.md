@@ -22,7 +22,7 @@ Designed to prioritize **relevance, truthfulness, account safety, and transparen
 - **Master Candidate Profile (`/profile`)**
   - Single source of truth for personal info, availability & preferences, verified skills matrix, reusable Answer Library, and Verified Achievement Bank.
 - **Automation, Run History & Watchlist (`/sources`)**
-  - Pause/Resume automation toggle, policy level control (`Level 0`–`Level 3`), daily application cap, full run history logs, Greenhouse/Lever public ATS connectors, and Gmail digest trigger.
+  - Daily cron scheduler, Pause/Resume automation toggle, policy level control (`Level 0`–`Level 3`), full run history logs, Greenhouse/Lever/Ashby API connectors, **robots.txt-aware Custom Careers Web Scraper**, **Public Tech Job Feeds** (Remotive & Arbeitnow), **Gmail Job-Alert IMAP Ingestion**, and Gmail digest trigger.
 - **Password-Protected Access (`/login`)**
   - All dashboard pages and `/api/*` endpoints are protected via Next.js middleware and an HMAC-signed `HttpOnly` session cookie validated against `DASHBOARD_PASSWORD` in `.env`.
 - **Multi-Theme & Dual Layout UI**

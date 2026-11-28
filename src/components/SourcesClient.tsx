@@ -53,6 +53,7 @@ export function SourcesClient({
   const [auto, setAuto] = useState(initialAutomation);
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState<string | null>(null);
+  const [scrapeForm, setScrapeForm] = useState({ company: "", url: "" });
   const [form, setForm] = useState({
     name: "",
     atsType: "greenhouse",
@@ -171,13 +172,39 @@ export function SourcesClient({
     }
   }
 
+  async function handleQuickScrape(e: React.FormEvent) {
+    e.preventDefault();
+    if (!scrapeForm.company.trim() || !scrapeForm.url.trim()) return;
+    setScanning(true);
+    setScanResult(null);
+    try {
+      const res = await fetch("/api/scrape", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(scrapeForm),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setScanResult(`Scraper stopped: ${data.error}`);
+      } else {
+        setScanResult(
+          `Scraped ${scrapeForm.company}: found ${data.found}, saved ${data.created} new, shortlisted ${data.shortlisted}.`
+        );
+        setScrapeForm({ company: "", url: "" });
+        await refresh();
+      }
+    } finally {
+      setScanning(false);
+    }
+  }
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Automation, History & Sources</h2>
           <p className="text-sm text-secondary mt-1">
-            Daily cron ({cronSchedule}) · Greenhouse / Lever / Ashby boards + Gmail Job Alerts (LinkedIn / Naukri / Indeed).
+            Daily cron ({cronSchedule}) · Greenhouse / Lever / Ashby / Custom Career Scraping + Public Tech Feeds + Gmail Alerts.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -349,6 +376,40 @@ export function SourcesClient({
           </div>
         )}
       </section>
+
+      {/* Quick Career Page Scraper */}
+      <form onSubmit={handleQuickScrape} className="surface-card rounded-xl p-5 space-y-3">
+        <div>
+          <div className="text-sm font-semibold">Scrape Any Company Careers Page URL</div>
+          <p className="text-xs text-secondary mt-0.5">
+            Polite robots.txt-aware HTML scraper + Gemini role extraction (stops cleanly on CAPTCHA/login gates).
+          </p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+          <input
+            required
+            placeholder="Company Name"
+            value={scrapeForm.company}
+            onChange={(e) => setScrapeForm({ ...scrapeForm, company: e.target.value })}
+            className="input-field rounded-lg px-3 py-2"
+          />
+          <input
+            required
+            type="url"
+            placeholder="https://company.com/careers"
+            value={scrapeForm.url}
+            onChange={(e) => setScrapeForm({ ...scrapeForm, url: e.target.value })}
+            className="input-field rounded-lg px-3 py-2"
+          />
+          <button
+            type="submit"
+            disabled={scanning}
+            className="accent-btn rounded-lg px-4 py-2 font-medium disabled:opacity-50"
+          >
+            {scanning ? "Scraping..." : "Scrape & Score Jobs"}
+          </button>
+        </div>
+      </form>
 
       {/* Add Company */}
       <form onSubmit={addCompany} className="surface-card rounded-xl p-5 space-y-3">

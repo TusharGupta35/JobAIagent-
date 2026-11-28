@@ -8,6 +8,7 @@ import {
 import { CandidateMatchContext, scoreJobWithGemini } from "./gemini";
 import { fetchWatchlistCompanyJobs } from "./discovery";
 import { fetchGmailJobAlerts } from "./gmailAlerts";
+import { fetchPublicTechJobFeeds } from "./webScraper";
 import { sendDailyDigestEmail } from "./gmail";
 import { prepareApplicationMaterials } from "./tailor";
 
@@ -177,6 +178,7 @@ export async function ingestAndScoreJob(
 export async function runWatchlistScan(options?: {
   sendEmail?: boolean;
   includeGmailAlerts?: boolean;
+  includePublicFeeds?: boolean;
   alertsOnly?: boolean;
   maxAgeHours?: number;
   runType?: "manual_scan" | "scheduled_scan" | "gmail_alerts";
@@ -252,6 +254,25 @@ export async function runWatchlistScan(options?: {
     }
   }
 
+  let publicFeedSummary = "";
+  if (!options?.alertsOnly && options?.includePublicFeeds !== false) {
+    const feeds = await fetchPublicTechJobFeeds(options?.maxAgeHours ?? 48);
+    if (feeds.errors.length > 0) {
+      errors.push(...feeds.errors);
+    }
+    jobsFound += feeds.jobs.length;
+    for (const item of feeds.jobs) {
+      const res = await ingestAndScoreJob(item, { maxAgeHours: options?.maxAgeHours ?? 48 });
+      if (res.status === "created") {
+        jobsNew += 1;
+        if ((res.score ?? 0) >= 70) {
+          jobsShortlisted += 1;
+        }
+      }
+    }
+    publicFeedSummary = ` Public tech feeds: ${feeds.jobs.length} relevant.`;
+  }
+
   const status =
     errors.length === 0
       ? "success"
@@ -259,9 +280,9 @@ export async function runWatchlistScan(options?: {
         ? "partial"
         : "failed";
   const summary =
-    companies.length === 0 && !alertSummary
+    companies.length === 0 && !alertSummary && !publicFeedSummary
       ? `No enabled watchlist companies.${errors.length > 0 ? ` ${errors.join("; ")}` : ""}`
-      : `Scanned ${companies.length} watchlist boards.${alertSummary} Found ${jobsFound}, new ${jobsNew}, shortlisted ${jobsShortlisted}.${
+      : `Scanned ${companies.length} watchlist boards.${publicFeedSummary}${alertSummary} Found ${jobsFound}, new ${jobsNew}, shortlisted ${jobsShortlisted}.${
           errors.length > 0 ? ` Errors: ${errors.join("; ")}` : ""
         }`;
 

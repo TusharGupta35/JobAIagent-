@@ -1,4 +1,5 @@
 import { NormalizedJobInput, canonicalizeUrl } from "./filters";
+import { scrapeCustomCareerPage } from "./webScraper";
 
 function stripHtml(html: string): string {
   return html
@@ -188,17 +189,25 @@ export async function fetchWatchlistCompanyJobs(company: {
   name: string;
   atsType: string;
   boardToken: string;
+  careersUrl?: string;
 }): Promise<NormalizedJobInput[]> {
-  if (!company.boardToken.trim()) {
-    return [];
-  }
   switch (company.atsType.toLowerCase()) {
     case "greenhouse":
-      return fetchGreenhouseJobs(company.name, company.boardToken);
+      return company.boardToken.trim()
+        ? fetchGreenhouseJobs(company.name, company.boardToken)
+        : [];
     case "lever":
-      return fetchLeverJobs(company.name, company.boardToken);
+      return company.boardToken.trim()
+        ? fetchLeverJobs(company.name, company.boardToken)
+        : [];
     case "ashby":
-      return fetchAshbyJobs(company.name, company.boardToken);
+      return company.boardToken.trim()
+        ? fetchAshbyJobs(company.name, company.boardToken)
+        : [];
+    case "custom":
+      return company.careersUrl?.trim()
+        ? scrapeCustomCareerPage(company.name, company.careersUrl)
+        : [];
     default:
       throw new Error(`ATS adapter '${company.atsType}' is not implemented yet.`);
   }
