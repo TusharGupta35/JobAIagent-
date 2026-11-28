@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ExternalLink, LayoutList, Kanban, Bell, Check, Trash2, Plus } from "lucide-react";
+import { ExternalLink, LayoutList, Kanban, Bell, Check, Trash2, Plus, RefreshCw } from "lucide-react";
 
 const STAGES = [
   "Shortlisted",
@@ -65,11 +65,38 @@ export function TrackerClient({
   const [followUps, setFollowUps] = useState(initialFollowUps);
   const [view, setView] = useState<"kanban" | "table">("kanban");
   const [stageFilter, setStageFilter] = useState<string>("ALL");
+  const [syncingGmail, setSyncingGmail] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [fuForm, setFuForm] = useState({
     applicationId: initialApps[0]?.id ?? "",
     action: "Follow up on application status",
     dueDate: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10),
   });
+
+  async function syncStatusFromGmail() {
+    setSyncingGmail(true);
+    setSyncMsg(null);
+    try {
+      const res = await fetch("/api/status-sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ daysBack: 14 }),
+      });
+      const data = await res.json();
+      if (data.error) {
+        setSyncMsg(`Sync note: ${data.error}`);
+      } else {
+        setSyncMsg(
+          `Checked ${data.emailsChecked} inbox emails (14d) · ${data.updatesApplied} status update(s) applied.`
+        );
+      }
+      const appsRes = await fetch("/api/applications").then((r) => r.json());
+      setApps(appsRes.applications ?? []);
+      router.refresh();
+    } finally {
+      setSyncingGmail(false);
+    }
+  }
 
   async function refreshFollowUps() {
     const res = await fetch("/api/followups").then((r) => r.json());
@@ -154,7 +181,17 @@ export function TrackerClient({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={syncingGmail}
+            onClick={syncStatusFromGmail}
+            className="accent-btn inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncingGmail ? "animate-spin" : ""}`} />
+            {syncingGmail ? "Syncing Gmail..." : "Sync Status from Gmail"}
+          </button>
+
           <div className="surface-card rounded-lg p-1 flex items-center gap-1">
             <button
               type="button"
@@ -177,6 +214,10 @@ export function TrackerClient({
           </div>
         </div>
       </div>
+
+      {syncMsg && (
+        <div className="accent-pill rounded-xl p-3.5 text-xs font-medium">{syncMsg}</div>
+      )}
 
       {/* Pipeline Counters */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

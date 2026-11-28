@@ -150,6 +150,27 @@ export function SourcesClient({
     }
   }
 
+  async function syncStatusFromGmail() {
+    setScanning(true);
+    setScanResult(null);
+    try {
+      const res = await fetch("/api/status-sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ daysBack: 14 }),
+      });
+      const data = await res.json();
+      setScanResult(
+        data.error
+          ? `Status sync error: ${data.error}`
+          : `Gmail Status Sync: checked ${data.emailsChecked} application emails (14d), applied ${data.updatesApplied} status update(s).`
+      );
+      await refresh();
+    } finally {
+      setScanning(false);
+    }
+  }
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -175,6 +196,14 @@ export function SourcesClient({
           >
             <Mail className="h-4 w-4" />
             Sync Gmail Alerts
+          </button>
+          <button
+            disabled={scanning}
+            onClick={syncStatusFromGmail}
+            className="surface-card inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-secondary hover:opacity-90 disabled:opacity-50"
+          >
+            <Mail className="h-4 w-4" />
+            Sync App Status
           </button>
           <button
             disabled={scanning}

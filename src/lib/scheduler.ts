@@ -1,5 +1,7 @@
 import cron from "node-cron";
 import { runWatchlistScan } from "./pipeline";
+import { syncApplicationStatusesFromGmail } from "./gmailStatusSync";
+import { prisma } from "./prisma";
 
 const globalForCron = globalThis as unknown as {
   __jobpilotCronStarted?: boolean;
@@ -20,6 +22,10 @@ export function startDailyScheduler() {
 
   cron.schedule(expression, async () => {
     try {
+      const profile = await prisma.candidateProfile.findUnique({ where: { id: "default" } });
+      if (!profile?.automationPaused) {
+        await syncApplicationStatusesFromGmail(2);
+      }
       await runWatchlistScan({
         sendEmail: true,
         includeGmailAlerts: true,
