@@ -26,6 +26,8 @@ export async function POST(req: Request) {
       summary: String(body.summary || ""),
       highlightedSkills: String(body.highlightedSkills || ""),
       bulletsJson: JSON.stringify(Array.isArray(body.bullets) ? body.bullets : []),
+      experienceMeta: String(body.experienceMeta || ""),
+      education: String(body.education || ""),
       filePath: body.filePath ? String(body.filePath) : null,
       isDefault: Boolean(body.isDefault),
       active: body.active !== false,
@@ -54,6 +56,8 @@ export async function PUT(req: Request) {
       highlightedSkills:
         typeof body.highlightedSkills === "string" ? body.highlightedSkills : undefined,
       bulletsJson: Array.isArray(body.bullets) ? JSON.stringify(body.bullets) : undefined,
+      experienceMeta: typeof body.experienceMeta === "string" ? body.experienceMeta : undefined,
+      education: typeof body.education === "string" ? body.education : undefined,
       filePath: body.filePath !== undefined ? body.filePath : undefined,
       isDefault: typeof body.isDefault === "boolean" ? body.isDefault : undefined,
       active: typeof body.active === "boolean" ? body.active : undefined,

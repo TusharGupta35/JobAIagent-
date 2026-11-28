@@ -164,7 +164,9 @@ model ResumeVariant {
   summary           String
   highlightedSkills String   // comma-separated
   bulletsJson       String   // JSON string[]
-  filePath          String?  // optional uploaded PDF path or external link
+  experienceMeta    String   @default("")
+  education         String   @default("")
+  filePath          String?  // optional uploaded PDF path
   isDefault         Boolean  @default(false)
   active            Boolean  @default(true)
   updatedAt         DateTime @updatedAt
