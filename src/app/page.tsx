@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { getDashboardAnalytics } from "@/lib/analytics";
+import { AnalyticsPanel } from "@/components/AnalyticsPanel";
 import { AlertTriangle, CheckCircle2, ArrowRight, Activity, FileText } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +17,7 @@ export default async function OverviewPage() {
     topJobs,
     recentRuns,
     watchlistCount,
+    analytics,
   ] = await Promise.all([
     prisma.candidateProfile.findUnique({ where: { id: "default" } }),
     prisma.job.count(),
@@ -30,6 +33,7 @@ export default async function OverviewPage() {
     }),
     prisma.runLog.findMany({ orderBy: { createdAt: "desc" }, take: 5 }),
     prisma.companyWatchlist.count({ where: { enabled: true } }),
+    getDashboardAnalytics(),
   ]);
 
   const geminiConfigured =
@@ -119,6 +123,9 @@ export default async function OverviewPage() {
         <MetricCard title="Applications Sent" value={applicationsCount} sub="Tracked submissions" />
         <MetricCard title="Active Interviews" value={interviewsCount} sub="Screens & interviews" />
       </section>
+
+      {/* Analytics Charts & Insights */}
+      <AnalyticsPanel analytics={analytics} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Top Matches */}

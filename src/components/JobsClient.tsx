@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ExternalLink, Sparkles, Check, X, FileText, Search } from "lucide-react";
+import { ExternalLink, Sparkles, Check, X, FileText, Search, Copy } from "lucide-react";
 
 export interface JobWithMatch {
   id: string;
@@ -71,6 +71,14 @@ export function JobsClient({ initialJobs }: { initialJobs: JobWithMatch[] }) {
   const [showAdd, setShowAdd] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [tailoringId, setTailoringId] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  function copyText(key: string, text: string) {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1500);
+    });
+  }
   const [form, setForm] = useState({
     company: "",
     title: "",
@@ -379,7 +387,17 @@ export function JobsClient({ initialJobs }: { initialJobs: JobWithMatch[] }) {
                       Prepared Application Materials
                     </div>
                     <div>
-                      <div className="text-muted font-medium">Tailored Summary</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-muted font-medium">Tailored Summary</span>
+                        <button
+                          type="button"
+                          onClick={() => copyText(`sum-${job.id}`, job.application?.tailoredSummary || "")}
+                          className="inline-flex items-center gap-1 text-[11px] text-secondary hover:opacity-80"
+                        >
+                          <Copy className="h-3 w-3" />
+                          {copiedKey === `sum-${job.id}` ? "Copied!" : "Copy"}
+                        </button>
+                      </div>
                       <p className="mt-0.5 text-secondary">{job.application.tailoredSummary}</p>
                     </div>
                     {(() => {
@@ -389,7 +407,22 @@ export function JobsClient({ initialJobs }: { initialJobs: JobWithMatch[] }) {
                         <>
                           {draft.selectedAchievements && draft.selectedAchievements.length > 0 && (
                             <div>
-                              <div className="text-muted font-medium">Selected Resume Bullets</div>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-muted font-medium">Selected Resume Bullets</span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    copyText(
+                                      `bul-${job.id}`,
+                                      draft.selectedAchievements!.map((b) => `• ${b.tailoredBullet}`).join("\n")
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 text-[11px] text-secondary hover:opacity-80"
+                                >
+                                  <Copy className="h-3 w-3" />
+                                  {copiedKey === `bul-${job.id}` ? "Copied!" : "Copy All"}
+                                </button>
+                              </div>
                               <ul className="mt-1 space-y-1 list-disc list-inside text-secondary">
                                 {draft.selectedAchievements.map((b, idx) => (
                                   <li key={idx}>{b.tailoredBullet}</li>
@@ -405,11 +438,21 @@ export function JobsClient({ initialJobs }: { initialJobs: JobWithMatch[] }) {
                                   <div key={idx} className="surface-card rounded p-2">
                                     <div className="flex items-center justify-between gap-2">
                                       <span className="font-medium">{a.question}</span>
-                                      {a.needsUserInput && (
-                                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-500">
-                                          NEEDS USER INPUT
-                                        </span>
-                                      )}
+                                      <div className="flex items-center gap-2">
+                                        {a.needsUserInput && (
+                                          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-500">
+                                            NEEDS USER INPUT
+                                          </span>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => copyText(`ans-${job.id}-${idx}`, a.answer)}
+                                          className="inline-flex items-center gap-1 text-[10px] text-secondary hover:opacity-80"
+                                        >
+                                          <Copy className="h-2.5 w-2.5" />
+                                          {copiedKey === `ans-${job.id}-${idx}` ? "Copied!" : "Copy"}
+                                        </button>
+                                      </div>
                                     </div>
                                     <div className="text-secondary mt-0.5">{a.answer}</div>
                                   </div>

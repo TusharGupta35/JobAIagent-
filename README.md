@@ -9,14 +9,14 @@ Designed to prioritize **relevance, truthfulness, account safety, and transparen
 ## Key Features
 
 - **Overview Dashboard (`/`)**
-  - Real-time metrics (jobs discovered, shortlisted 70+, applications sent, active interviews), Phase 0 readiness checks, top matched roles, and recent automation runs.
+  - Real-time KPIs, **Match Score Distribution chart**, **Pipeline Conversion Funnel**, **Agent Scan Performance SVG chart**, recurring skill-gap insights, and pending follow-up reminders.
 - **Jobs & Gemini Scoring (`/jobs`)**
   - Paste any job description (from LinkedIn, Naukri, or company portals) or ingest from ATS feeds.
   - Deterministic pre-filtering, URL canonicalization, deduplication, and suspicious-posting detection before LLM scoring.
   - Structured **0–100 Gemini match breakdown** (`Skills 35`, `Experience 20`, `Responsibilities 20`, `Role 10`, `Location 10`, `Compensation 5`) with skill gaps and explainability.
   - One-click **"Prepare Resume & Answers"** to draft tailored summaries, pick verified bullets, and flag unknown questions (`NEEDS USER INPUT`).
 - **Applied & Status Tracker (`/tracker`)**
-  - Dual **Kanban Board** and **Filterable Table** views across the full lifecycle (`Shortlisted` → `Application Prepared` → `Awaiting Approval` → `Applied` → `Assessment` → `Recruiter Screen` → `Interview` → `Offer`).
+  - Dual **Kanban Board** and **Filterable Table** views across the full lifecycle (`Shortlisted` → `Application Prepared` → `Awaiting Approval` → `Applied` → `Assessment` → `Recruiter Screen` → `Interview` → `Offer`), plus a built-in **Follow-Up Scheduler & Reminders** panel.
 - **Tailored Resume Variants (`/resumes`)**
   - Manage role-specific resume variants (`Backend .NET`, `Full Stack .NET + React`, `Cloud / Backend`, `General SWE`), attach PDFs, and export clean ATS-friendly resumes via Print-to-PDF.
 - **Master Candidate Profile (`/profile`)**

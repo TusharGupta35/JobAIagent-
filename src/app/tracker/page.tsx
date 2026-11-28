@@ -4,7 +4,7 @@ import { TrackerClient } from "@/components/TrackerClient";
 export const dynamic = "force-dynamic";
 
 export default async function TrackerPage() {
-  const [apps, variants] = await Promise.all([
+  const [apps, variants, followUps] = await Promise.all([
     prisma.application.findMany({
       include: {
         job: {
@@ -14,6 +14,14 @@ export default async function TrackerPage() {
       orderBy: { updatedAt: "desc" },
     }),
     prisma.resumeVariant.findMany({ orderBy: { name: "asc" } }),
+    prisma.followUp.findMany({
+      include: {
+        application: {
+          include: { job: true },
+        },
+      },
+      orderBy: [{ status: "asc" }, { dueDate: "asc" }],
+    }),
   ]);
 
   const serialized = apps.map((a) => ({
@@ -37,6 +45,15 @@ export default async function TrackerPage() {
     <TrackerClient
       initialApps={serialized}
       resumeNames={variants.map((v) => v.name)}
+      initialFollowUps={followUps.map((f) => ({
+        id: f.id,
+        applicationId: f.applicationId,
+        action: f.action,
+        dueDate: f.dueDate.toISOString(),
+        status: f.status,
+        company: f.application.job.company,
+        title: f.application.job.title,
+      }))}
     />
   );
 }

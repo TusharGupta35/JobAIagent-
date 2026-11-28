@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ExternalLink, LayoutList, Kanban } from "lucide-react";
+import { ExternalLink, LayoutList, Kanban, Bell, Check, Trash2, Plus } from "lucide-react";
 
 const STAGES = [
   "Shortlisted",
@@ -41,17 +41,82 @@ export interface TrackedApp {
   };
 }
 
+export interface FollowUpItem {
+  id: string;
+  applicationId: string;
+  action: string;
+  dueDate: string;
+  status: string;
+  company: string;
+  title: string;
+}
+
 export function TrackerClient({
   initialApps,
   resumeNames,
+  initialFollowUps,
 }: {
   initialApps: TrackedApp[];
   resumeNames: string[];
+  initialFollowUps: FollowUpItem[];
 }) {
   const router = useRouter();
   const [apps, setApps] = useState(initialApps);
+  const [followUps, setFollowUps] = useState(initialFollowUps);
   const [view, setView] = useState<"kanban" | "table">("kanban");
   const [stageFilter, setStageFilter] = useState<string>("ALL");
+  const [fuForm, setFuForm] = useState({
+    applicationId: initialApps[0]?.id ?? "",
+    action: "Follow up on application status",
+    dueDate: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10),
+  });
+
+  async function refreshFollowUps() {
+    const res = await fetch("/api/followups").then((r) => r.json());
+    const list = (res.followUps ?? []).map((f: {
+      id: string;
+      applicationId: string;
+      action: string;
+      dueDate: string;
+      status: string;
+      application: { job: { company: string; title: string } };
+    }) => ({
+      id: f.id,
+      applicationId: f.applicationId,
+      action: f.action,
+      dueDate: f.dueDate,
+      status: f.status,
+      company: f.application.job.company,
+      title: f.application.job.title,
+    }));
+    setFollowUps(list);
+    router.refresh();
+  }
+
+  async function createFollowUp(e: React.FormEvent) {
+    e.preventDefault();
+    if (!fuForm.applicationId) return;
+    await fetch("/api/followups", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(fuForm),
+    });
+    await refreshFollowUps();
+  }
+
+  async function toggleFollowUp(id: string, nextStatus: "done" | "pending") {
+    await fetch("/api/followups", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, status: nextStatus }),
+    });
+    await refreshFollowUps();
+  }
+
+  async function deleteFollowUp(id: string) {
+    await fetch(`/api/followups?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await refreshFollowUps();
+  }
 
   async function updateApp(
     id: string,
@@ -298,6 +363,108 @@ export function TrackerClient({
           </div>
         </div>
       )}
+
+      {/* Follow-Up Scheduler & Reminders */}
+      <section className="surface-card rounded-xl p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Bell className="h-4 w-4" style={{ color: "var(--accent-text)" }} />
+            <h3 className="font-semibold text-base">Follow-Up Reminders</h3>
+          </div>
+          <span className="text-xs text-muted">
+            {followUps.filter((f) => f.status === "pending").length} pending
+          </span>
+        </div>
+
+        {apps.length > 0 && (
+          <form onSubmit={createFollowUp} className="grid grid-cols-1 md:grid-cols-4 gap-2.5 text-xs">
+            <select
+              value={fuForm.applicationId}
+              onChange={(e) => setFuForm({ ...fuForm, applicationId: e.target.value })}
+              className="input-field rounded-lg px-3 py-2"
+            >
+              {apps.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.job.company} — {a.job.title}
+                </option>
+              ))}
+            </select>
+            <input
+              required
+              placeholder="Action (e.g. Ping recruiter on LinkedIn)"
+              value={fuForm.action}
+              onChange={(e) => setFuForm({ ...fuForm, action: e.target.value })}
+              className="input-field rounded-lg px-3 py-2 md:col-span-2"
+            />
+            <div className="flex gap-2">
+              <input
+                type="date"
+                required
+                value={fuForm.dueDate}
+                onChange={(e) => setFuForm({ ...fuForm, dueDate: e.target.value })}
+                className="input-field rounded-lg px-2.5 py-2 flex-1"
+              />
+              <button
+                type="submit"
+                className="accent-btn inline-flex items-center gap-1 rounded-lg px-3 py-2 font-medium shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add
+              </button>
+            </div>
+          </form>
+        )}
+
+        {followUps.length === 0 ? (
+          <p className="text-xs text-secondary">No follow-up reminders scheduled yet.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {followUps.map((f) => (
+              <div
+                key={f.id}
+                className="surface-subcard rounded-lg p-3 text-xs flex items-start justify-between gap-2"
+              >
+                <div>
+                  <div className="font-semibold">
+                    {f.company}{" "}
+                    <span className="text-muted font-normal">
+                      · {new Date(f.dueDate).toLocaleDateString()}
+                    </span>
+                  </div>
+                  <div
+                    className={`mt-0.5 ${
+                      f.status === "done" ? "line-through text-muted" : "text-secondary"
+                    }`}
+                  >
+                    {f.action}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => toggleFollowUp(f.id, f.status === "done" ? "pending" : "done")}
+                    className={`rounded p-1 border ${
+                      f.status === "done"
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-500"
+                        : "border-theme text-muted hover:text-emerald-500"
+                    }`}
+                    title={f.status === "done" ? "Reopen" : "Mark done"}
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteFollowUp(f.id)}
+                    className="rounded p-1 border border-theme text-muted hover:text-rose-500"
+                    title="Delete reminder"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
