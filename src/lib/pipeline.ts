@@ -145,15 +145,22 @@ export async function ingestAndScoreJob(
     },
   });
 
-  const finalStatus =
-    analysis.totalScore >= 70 ? "Shortlisted" : analysis.totalScore >= 60 ? "Evaluated" : "Rejected";
+  const finalStatus = analysis.usedFallback
+    ? analysis.totalScore >= 55
+      ? "Evaluated"
+      : "Rejected"
+    : analysis.totalScore >= 70
+      ? "Shortlisted"
+      : analysis.totalScore >= 60
+        ? "Evaluated"
+        : "Rejected";
 
   await prisma.job.update({
     where: { id: job.id },
     data: { status: finalStatus },
   });
 
-  if (analysis.totalScore >= 70) {
+  if (!analysis.usedFallback && analysis.totalScore >= 70) {
     await prisma.application.create({
       data: {
         jobId: job.id,

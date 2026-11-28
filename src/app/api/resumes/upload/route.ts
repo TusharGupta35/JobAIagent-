@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/lib/prisma";
+import { generateContentWithFallback, hasConfiguredGeminiKey } from "@/lib/geminiClient";
 
 interface ExtractedResumeFields {
   targetRole?: string;
@@ -14,18 +15,16 @@ interface ExtractedResumeFields {
 }
 
 async function extractResumeFromPdfWithGemini(buffer: Buffer): Promise<ExtractedResumeFields | null> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === "your_gemini_api_key_here") {
+  if (!hasConfiguredGeminiKey()) {
     return null;
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const model = process.env.GEMINI_MODEL || "gemini-flash-latest";
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY!.trim() });
 
-    const response = await Promise.race([
-      ai.models.generateContent({
-        model,
+    const response = await generateContentWithFallback(
+      ai,
+      {
         contents: [
           {
             inlineData: {
@@ -68,11 +67,9 @@ TRUTHFULNESS RULE: Copy or faithfully summarize ONLY what is written in the PDF.
             ],
           },
         },
-      }),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Gemini PDF extraction timed out")), 20000)
-      ),
-    ]);
+      },
+      20000
+    );
 
     return JSON.parse(response.text || "{}") as ExtractedResumeFields;
   } catch {

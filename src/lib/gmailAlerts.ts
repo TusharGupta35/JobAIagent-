@@ -1,6 +1,7 @@
 import { simpleParser } from "mailparser";
 import { GoogleGenAI, Type } from "@google/genai";
 import { NormalizedJobInput, canonicalizeUrl } from "./filters";
+import { generateContentWithFallback, hasConfiguredGeminiKey } from "./geminiClient";
 import {
   createGmailImapClient,
   formatImapError,
@@ -68,18 +69,16 @@ async function extractJobsWithGemini(params: {
   bodyText: string;
   emailDate: Date;
 }): Promise<NormalizedJobInput[]> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === "your_gemini_api_key_here") {
+  if (!hasConfiguredGeminiKey()) {
     return fallbackExtractLinks(params.bodyText, params.source, params.emailDate);
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const model = process.env.GEMINI_MODEL || "gemini-flash-latest";
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY!.trim() });
 
-    const response = await Promise.race([
-      ai.models.generateContent({
-        model,
+    const response = await generateContentWithFallback(
+      ai,
+      {
         contents: JSON.stringify({
           subject: params.subject,
           emailContent: params.bodyText.slice(0, 14000),
@@ -111,11 +110,9 @@ Only return real job postings that have a title, company name, and direct job UR
             required: ["jobs"],
           },
         },
-      }),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Gemini alert extraction timed out")), 10000)
-      ),
-    ]);
+      },
+      12000
+    );
 
     const parsed = JSON.parse(response.text || "{}") as {
       jobs?: Array<{

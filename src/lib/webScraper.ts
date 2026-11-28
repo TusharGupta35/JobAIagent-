@@ -1,5 +1,6 @@
 import { GoogleGenAI, Type } from "@google/genai";
-import { NormalizedJobInput, canonicalizeUrl } from "./filters";
+import { NormalizedJobInput, canonicalizeUrl, isForeignRestrictedLocation } from "./filters";
+import { generateContentWithFallback, hasConfiguredGeminiKey } from "./geminiClient";
 
 const USER_AGENT = "JobPilotAI-PersonalAgent/1.0 (+local-personal-job-search)";
 
@@ -119,8 +120,7 @@ export async function scrapeCustomCareerPage(
   const html = await fetchPageText(careersUrl);
   const pageContent = stripHtmlKeepLinks(html, careersUrl);
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === "your_gemini_api_key_here") {
+  if (!hasConfiguredGeminiKey()) {
     // Minimal link heuristic fallback if Gemini key is absent
     const linkMatches = Array.from(
       pageContent.matchAll(/\[([^\]]{4,80})\]\((https?:\/\/[^\s)]+)\)/g)
@@ -140,11 +140,9 @@ export async function scrapeCustomCareerPage(
     }));
   }
 
-  const ai = new GoogleGenAI({ apiKey });
-  const model = process.env.GEMINI_MODEL || "gemini-flash-latest";
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY!.trim() });
 
-  const response = await ai.models.generateContent({
-    model,
+  const response = await generateContentWithFallback(ai, {
     contents: JSON.stringify({
       company: companyName,
       careersPageUrl: careersUrl,
@@ -297,6 +295,7 @@ export async function fetchPublicTechJobFeeds(maxAgeHours = 48): Promise<{
         if (!/worldwide|anywhere|india|apac|global|remote/i.test(loc)) continue;
 
         const plainDesc = stripHtmlPlain(j.description || "");
+        if (isForeignRestrictedLocation(loc, plainDesc)) continue;
         if (!isRelevantSoftwareRole(j.title, plainDesc)) continue;
 
         jobs.push({
@@ -331,9 +330,11 @@ export async function fetchPublicTechJobFeeds(maxAgeHours = 48): Promise<{
       for (const j of data.data ?? []) {
         const postedAt = j.created_at ? new Date(j.created_at * 1000) : null;
         if (postedAt && postedAt.getTime() < cutoffMs) continue;
-        if (!j.remote && !/india|remote|mumbai|thane|pune|delhi|ncr|gurugram|noida/i.test(j.location || "")) continue;
+        const loc = j.location || (j.remote ? "Remote" : "Unspecified");
+        if (!j.remote && !/india|remote|mumbai|thane|pune|delhi|ncr|gurugram|noida/i.test(loc)) continue;
 
         const plainDesc = stripHtmlPlain(j.description || "");
+        if (isForeignRestrictedLocation(loc, plainDesc)) continue;
         if (!isRelevantSoftwareRole(j.title, plainDesc)) continue;
 
         jobs.push({

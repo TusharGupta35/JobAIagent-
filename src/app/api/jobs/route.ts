@@ -150,13 +150,42 @@ export async function PATCH(req: Request) {
       },
     });
 
-    const nextStatus =
-      analysis.totalScore >= 70 ? "Shortlisted" : analysis.totalScore >= 60 ? "Evaluated" : "Rejected";
+    const nextStatus = analysis.usedFallback
+      ? analysis.totalScore >= 55
+        ? "Evaluated"
+        : "Rejected"
+      : analysis.totalScore >= 70
+        ? "Shortlisted"
+        : analysis.totalScore >= 60
+          ? "Evaluated"
+          : "Rejected";
+
     await prisma.job.update({
       where: { id },
       data: { status: nextStatus },
     });
-    return NextResponse.json({ ok: true, score: analysis.totalScore, status: nextStatus });
+
+    if (!analysis.usedFallback && analysis.totalScore >= 70) {
+      await prisma.application.upsert({
+        where: { jobId: id },
+        update: {
+          status: "Shortlisted",
+          resumeVariant: analysis.suggestedVariant,
+        },
+        create: {
+          jobId: id,
+          status: "Shortlisted",
+          resumeVariant: analysis.suggestedVariant,
+        },
+      });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      score: analysis.totalScore,
+      status: nextStatus,
+      usedFallback: Boolean(analysis.usedFallback),
+    });
   }
 
   return NextResponse.json({ error: "Unsupported action" }, { status: 400 });

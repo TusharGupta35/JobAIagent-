@@ -2,6 +2,7 @@ import { simpleParser } from "mailparser";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "./prisma";
 import { buildDedupeKey } from "./filters";
+import { generateContentWithFallback, hasConfiguredGeminiKey } from "./geminiClient";
 import {
   createGmailImapClient,
   formatImapError,
@@ -78,18 +79,16 @@ async function classifyEmailWithGemini(params: {
   subject: string;
   bodyText: string;
 }): Promise<ClassifiedEmail | null> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === "your_gemini_api_key_here") {
+  if (!hasConfiguredGeminiKey()) {
     return null;
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const model = process.env.GEMINI_MODEL || "gemini-flash-latest";
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY!.trim() });
 
-    const response = await Promise.race([
-      ai.models.generateContent({
-        model,
+    const response = await generateContentWithFallback(
+      ai,
+      {
         contents: JSON.stringify({
           from: params.from,
           subject: params.subject,
@@ -121,11 +120,9 @@ Set isApplicationUpdate=false and stage="Ignore" for newsletters, job alerts, ma
             ],
           },
         },
-      }),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Gemini status classification timed out")), 10000)
-      ),
-    ]);
+      },
+      12000
+    );
 
     const parsed = JSON.parse(response.text || "{}") as ClassifiedEmail;
     if (!parsed.isApplicationUpdate || !VALID_STAGES.includes(parsed.stage as SyncedStage)) {

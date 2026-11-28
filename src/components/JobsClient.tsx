@@ -407,8 +407,13 @@ export function JobsClient({ initialJobs }: { initialJobs: JobWithMatch[] }) {
                   <div className="shrink-0 text-right">
                     {job.match ? (
                       <>
-                        <div className="accent-pill inline-flex items-center rounded-full px-3 py-1 text-xs font-bold">
-                          {job.match.totalScore}/100 · {job.match.recommendation}
+                        <div className="accent-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold">
+                          <span>{job.match.totalScore}/100 · {job.match.recommendation}</span>
+                          {job.match.confidence === "low" && (
+                            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-400">
+                              Fallback
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-muted mt-1">
                           Resume: {job.match.suggestedVariant}
@@ -498,7 +503,7 @@ export function JobsClient({ initialJobs }: { initialJobs: JobWithMatch[] }) {
                       {jdOpen ? "Hide JD" : "View JD"}
                     </button>
 
-                    {!job.match && (
+                    {(!job.match || job.match.confidence === "low") && (
                       <button
                         type="button"
                         disabled={isBusy}
@@ -506,7 +511,7 @@ export function JobsClient({ initialJobs }: { initialJobs: JobWithMatch[] }) {
                         className="accent-pill inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-50"
                       >
                         <Zap className="h-3.5 w-3.5" />
-                        {isBusy ? "Scoring..." : "Score with AI"}
+                        {isBusy ? "Scoring..." : job.match ? "Re-score with Gemini" : "Score with AI"}
                       </button>
                     )}
 

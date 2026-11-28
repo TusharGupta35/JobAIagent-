@@ -95,6 +95,38 @@ export function detectSuspiciousJob(job: NormalizedJobInput): {
   return { isSuspicious: false };
 }
 
+/** Returns true if a job's location clearly targets a non-India region/country rather than India or Worldwide. */
+export function isForeignRestrictedLocation(location: string, description = ""): boolean {
+  const loc = location.trim().toLowerCase();
+  if (!loc || loc === "unspecified" || loc === "check posting") {
+    return false;
+  }
+
+  const indiaOrGlobal =
+    /\b(india|mumbai|navi mumbai|thane|pune|delhi|ncr|new delhi|gurugram|gurgaon|noida|bengaluru|bangalore|hyderabad|chennai|kolkata|apac|worldwide|anywhere|global)\b/i;
+  if (indiaOrGlobal.test(loc)) {
+    return false;
+  }
+
+  const foreignRegions =
+    /\b(uk|united kingdom|england|london|manchester|scotland|ireland|dublin|germany|deutschland|berlin|munich|hamburg|frankfurt|europe|eu only|emea|latam|usa|u\.s\.|united states|us only|san francisco|new york|austin|seattle|boston|canada|toronto|vancouver|australia|sydney|melbourne|france|paris|netherlands|amsterdam|spain|poland|brazil)\b/i;
+  if (foreignRegions.test(loc)) {
+    return true;
+  }
+
+  const descHead = description.slice(0, 1500).toLowerCase();
+  if (
+    /\b(must reside in (the )?(us|usa|uk|united kingdom|eu|europe|canada|germany)|us citizenship|work authorization in (the )?(us|usa|uk)|eu work permit|german speaking)\b/i.test(
+      descHead
+    ) &&
+    !indiaOrGlobal.test(descHead)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 /** Deterministic pre-filter before sending JDs to Gemini. */
 export function checkDeterministicEligibility(
   job: NormalizedJobInput,
@@ -121,6 +153,13 @@ export function checkDeterministicEligibility(
     );
   if (staffMatch) {
     return { eligible: false, reason: "Seniority level significantly above target (2–5 yrs)" };
+  }
+
+  if (isForeignRestrictedLocation(job.location, job.description)) {
+    return {
+      eligible: false,
+      reason: `Location (${job.location}) is outside target cities (Mumbai, Delhi NCR, Pune, India/Global Remote)`,
+    };
   }
 
   if (options.maxAgeHours && job.postedAt) {
