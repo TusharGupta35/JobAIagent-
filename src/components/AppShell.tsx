@@ -14,6 +14,7 @@ import {
   PanelLeft,
   PanelTop,
   LogOut,
+  BookOpen,
 } from "lucide-react";
 import { THEMES, ThemeId, useTheme } from "./ThemeProvider";
 import { RouteLoadingView } from "./RouteLoadingView";
@@ -25,6 +26,7 @@ const navItems = [
   { href: "/resumes", label: "Resumes", icon: FileText },
   { href: "/profile", label: "Profile", icon: UserCheck },
   { href: "/sources", label: "Automation", icon: Activity },
+  { href: "/guide", label: "Daily Guide", icon: BookOpen },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {

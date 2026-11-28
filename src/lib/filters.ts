@@ -114,8 +114,11 @@ export function checkDeterministicEligibility(
     return { eligible: false, reason: "Excluded role type (internship/freelance)" };
   }
 
-  // Clearly senior/staff roles well above 3+ yrs (8+ or 10+ yrs) unless ambiguous
-  const staffMatch = /\b(principal|staff engineer|director|vp of engineering|architect)\b/i.test(job.title);
+  // Clearly senior/staff/unrelated leadership roles well above 3+ yrs
+  const staffMatch =
+    /\b(principal|staff\b.*\bengineer|director|vp of engineering|head of engineering|architect)\b/i.test(
+      job.title
+    );
   if (staffMatch) {
     return { eligible: false, reason: "Seniority level significantly above target (2–5 yrs)" };
   }

@@ -250,13 +250,22 @@ interface ArbeitnowJob {
 
 function isRelevantSoftwareRole(title: string, description: string): boolean {
   const titleLower = title.toLowerCase();
+  if (/\((m\/w\/d|f\/m\/d|w\/m\/d)\)/i.test(title)) return false;
+  if (/\b(devops|sre|qa|tester|embedded|firmware|data scientist|ml engineer|staff|principal)\b/i.test(titleLower)) {
+    return false;
+  }
+
   const isTechTitle =
-    /(software|backend|back-end|full.?stack|\.net|c#|developer|engineer|api|cloud)/i.test(
+    /(software|backend|back-end|full.?stack|\.net|c#|developer|engineer|api)/i.test(
       titleLower
     );
   if (!isTechTitle) return false;
 
   const text = `${title}\n${description}`.toLowerCase();
+  if (/\b(german speaking|deutschland|homeoffice|eu only|us only|must reside in)\b/i.test(text)) {
+    return false;
+  }
+
   return /(\.net|c#|asp\.net|sql|postgres|oracle|redis|aws|docker|react|next\.js|typescript|rest api|backend)/i.test(
     text
   );

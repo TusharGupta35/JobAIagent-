@@ -23,6 +23,8 @@ Designed to prioritize **relevance, truthfulness, account safety, and transparen
   - Single source of truth for personal info, availability & preferences, verified skills matrix, reusable Answer Library, and Verified Achievement Bank.
 - **Automation, Run History & Watchlist (`/sources`)**
   - Daily cron scheduler, Pause/Resume automation toggle, policy level control (`Level 0`–`Level 3`), full run history logs, Greenhouse/Lever/Ashby API connectors, **robots.txt-aware Custom Careers Web Scraper**, **Public Tech Job Feeds** (Remotive & Arbeitnow), **Gmail Job-Alert IMAP Ingestion**, and Gmail digest trigger.
+- **Daily Workflow Guide (`/guide`)**
+  - Step-by-step daily job-search routine and feature map across all sections.
 - **Password-Protected Access (`/login`)**
   - All dashboard pages and `/api/*` endpoints are protected via Next.js middleware and an HMAC-signed `HttpOnly` session cookie validated against `DASHBOARD_PASSWORD` in `.env`.
 - **Multi-Theme & Dual Layout UI**
