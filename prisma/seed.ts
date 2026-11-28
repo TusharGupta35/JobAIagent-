@@ -66,11 +66,15 @@ async function main() {
     preferredLocationsJson: JSON.stringify([
       "Mumbai",
       "Thane",
-      "Mumbai Metropolitan Region",
+      "Pune",
+      "Delhi",
+      "Delhi NCR",
+      "Gurugram",
+      "Noida",
       "Remote (India)",
     ]),
     remotePreference: "any",
-    relocationWilling: false,
+    relocationWilling: true,
     excludedCompaniesJson: JSON.stringify(excludedCompanies),
     dailyApplicationCap: 10,
     automationLevel: 1,
@@ -244,7 +248,7 @@ async function main() {
       question: "Preferred location & work mode",
       category: "general",
       answer:
-        "Mumbai / Thane / Mumbai Metropolitan Region — open to Remote, Hybrid, or Onsite",
+        "Mumbai, Thane, Pune, Delhi / NCR, or Remote (India) — open to Remote, Hybrid, or Onsite",
       verified: true,
     },
     {

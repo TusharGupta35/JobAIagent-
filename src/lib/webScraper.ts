@@ -322,7 +322,7 @@ export async function fetchPublicTechJobFeeds(maxAgeHours = 48): Promise<{
       for (const j of data.data ?? []) {
         const postedAt = j.created_at ? new Date(j.created_at * 1000) : null;
         if (postedAt && postedAt.getTime() < cutoffMs) continue;
-        if (!j.remote && !/india|remote|mumbai/i.test(j.location || "")) continue;
+        if (!j.remote && !/india|remote|mumbai|thane|pune|delhi|ncr|gurugram|noida/i.test(j.location || "")) continue;
 
         const plainDesc = stripHtmlPlain(j.description || "");
         if (!isRelevantSoftwareRole(j.title, plainDesc)) continue;
