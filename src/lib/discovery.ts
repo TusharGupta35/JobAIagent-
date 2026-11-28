@@ -127,6 +127,63 @@ export async function fetchLeverJobs(
   });
 }
 
+interface AshbyJob {
+  id: string;
+  title: string;
+  location?: string;
+  isRemote?: boolean;
+  employmentType?: string;
+  publishedAt?: string;
+  jobUrl: string;
+  applyUrl?: string;
+  descriptionPlain?: string;
+  descriptionHtml?: string;
+  compensation?: { compensationTierSummary?: string };
+}
+
+/** Fetch public job postings from a company's official Ashby job board API. */
+export async function fetchAshbyJobs(
+  companyName: string,
+  boardToken: string
+): Promise<NormalizedJobInput[]> {
+  const endpoint = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(
+    boardToken
+  )}?includeCompensation=true`;
+  const res = await fetch(endpoint, {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    throw new Error(`Ashby fetch failed for ${companyName} (${boardToken}): HTTP ${res.status}`);
+  }
+
+  const data = (await res.json()) as { jobs?: AshbyJob[] };
+  const jobs = data.jobs ?? [];
+
+  return jobs.map((j) => {
+    const location = j.location?.trim() || (j.isRemote ? "Remote" : "Unspecified");
+    const description =
+      j.descriptionPlain?.trim() || stripHtml(j.descriptionHtml ?? "");
+    const url = canonicalizeUrl(j.jobUrl);
+    return {
+      externalId: j.id,
+      source: "ashby",
+      ats: "ashby",
+      company: companyName,
+      title: j.title.trim(),
+      location,
+      workArrangement: j.isRemote ? "remote" : inferWorkArrangement(location, description),
+      employmentType: j.employmentType || "full-time",
+      salaryRange: j.compensation?.compensationTierSummary,
+      description,
+      url,
+      applyUrl: j.applyUrl ? canonicalizeUrl(j.applyUrl) : url,
+      postedAt: j.publishedAt ? new Date(j.publishedAt) : null,
+    };
+  });
+}
+
 export async function fetchWatchlistCompanyJobs(company: {
   name: string;
   atsType: string;
@@ -140,6 +197,8 @@ export async function fetchWatchlistCompanyJobs(company: {
       return fetchGreenhouseJobs(company.name, company.boardToken);
     case "lever":
       return fetchLeverJobs(company.name, company.boardToken);
+    case "ashby":
+      return fetchAshbyJobs(company.name, company.boardToken);
     default:
       throw new Error(`ATS adapter '${company.atsType}' is not implemented yet.`);
   }

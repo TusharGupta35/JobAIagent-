@@ -5,7 +5,10 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const result = await runWatchlistScan({
     sendEmail: Boolean(body.sendEmail),
-    maxAgeHours: body.maxAgeHours ? Number(body.maxAgeHours) : 48,
+    includeGmailAlerts: body.includeGmailAlerts !== false,
+    alertsOnly: Boolean(body.alertsOnly),
+    maxAgeHours: body.maxAgeHours ? Number(body.maxAgeHours) : 24,
+    runType: body.alertsOnly ? "gmail_alerts" : "manual_scan",
   });
   return NextResponse.json(result);
 }

@@ -40,10 +40,12 @@ export function SourcesClient({
   initialCompanies,
   initialRuns,
   initialAutomation,
+  cronSchedule,
 }: {
   initialCompanies: WatchlistCompany[];
   initialRuns: RunHistoryItem[];
   initialAutomation: AutomationState;
+  cronSchedule: string;
 }) {
   const router = useRouter();
   const [companies, setCompanies] = useState(initialCompanies);
@@ -122,14 +124,18 @@ export function SourcesClient({
     await refresh();
   }
 
-  async function triggerScan(sendEmail: boolean) {
+  async function triggerScan(options: { sendEmail: boolean; alertsOnly?: boolean }) {
     setScanning(true);
     setScanResult(null);
     try {
       const res = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sendEmail }),
+        body: JSON.stringify({
+          sendEmail: options.sendEmail,
+          alertsOnly: Boolean(options.alertsOnly),
+          includeGmailAlerts: true,
+        }),
       });
       const data = await res.json();
       const emailMsg = data.emailResult
@@ -150,25 +156,33 @@ export function SourcesClient({
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Automation, History & Sources</h2>
           <p className="text-sm text-secondary mt-1">
-            Control automation status, inspect run history, and manage company ATS feeds.
+            Daily cron ({cronSchedule}) · Greenhouse / Lever / Ashby boards + Gmail Job Alerts (LinkedIn / Naukri / Indeed).
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             disabled={scanning}
-            onClick={() => triggerScan(false)}
+            onClick={() => triggerScan({ sendEmail: false })}
             className="accent-btn inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
           >
             <Play className="h-4 w-4" />
-            {scanning ? "Scanning..." : "Run Scan Now"}
+            {scanning ? "Scanning..." : "Run Full Scan (24h)"}
           </button>
           <button
             disabled={scanning}
-            onClick={() => triggerScan(true)}
+            onClick={() => triggerScan({ sendEmail: false, alertsOnly: true })}
             className="surface-card inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-secondary hover:opacity-90 disabled:opacity-50"
           >
             <Mail className="h-4 w-4" />
-            Scan + Send Gmail Digest
+            Sync Gmail Alerts
+          </button>
+          <button
+            disabled={scanning}
+            onClick={() => triggerScan({ sendEmail: true })}
+            className="surface-card inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-secondary hover:opacity-90 disabled:opacity-50"
+          >
+            <Mail className="h-4 w-4" />
+            Scan + Send Digest
           </button>
         </div>
       </div>
@@ -325,10 +339,11 @@ export function SourcesClient({
           >
             <option value="greenhouse">Greenhouse (API)</option>
             <option value="lever">Lever (API)</option>
+            <option value="ashby">Ashby (API)</option>
             <option value="custom">Custom Careers Portal</option>
           </select>
           <input
-            placeholder="Board Token (slug for Greenhouse/Lever)"
+            placeholder="Board Token (slug for Greenhouse/Lever/Ashby)"
             value={form.boardToken}
             onChange={(e) => setForm({ ...form, boardToken: e.target.value })}
             className="input-field rounded-lg px-3 py-2"

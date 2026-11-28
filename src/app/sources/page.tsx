@@ -31,6 +31,7 @@ export default async function SourcesPage() {
         dailyApplicationCap: profile?.dailyApplicationCap ?? 10,
         digestEnabled: profile?.digestEnabled ?? true,
       }}
+      cronSchedule={process.env.DAILY_SCAN_CRON || "0 8 * * *"}
     />
   );
 }

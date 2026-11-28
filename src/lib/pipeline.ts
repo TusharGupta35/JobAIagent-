@@ -7,7 +7,9 @@ import {
 } from "./filters";
 import { CandidateMatchContext, scoreJobWithGemini } from "./gemini";
 import { fetchWatchlistCompanyJobs } from "./discovery";
+import { fetchGmailJobAlerts } from "./gmailAlerts";
 import { sendDailyDigestEmail } from "./gmail";
+import { prepareApplicationMaterials } from "./tailor";
 
 export async function getCandidateContext(): Promise<{
   context: CandidateMatchContext;
@@ -158,6 +160,15 @@ export async function ingestAndScoreJob(
         resumeVariant: analysis.suggestedVariant,
       },
     });
+
+    const profile = await prisma.candidateProfile.findUnique({ where: { id: "default" } });
+    if ((profile?.automationLevel ?? 1) >= 1) {
+      try {
+        await prepareApplicationMaterials(job.id);
+      } catch {
+        // Keep Shortlisted record even if tailoring call fails
+      }
+    }
   }
 
   return { status: "created", jobId: job.id, score: analysis.totalScore };
@@ -165,8 +176,10 @@ export async function ingestAndScoreJob(
 
 export async function runWatchlistScan(options?: {
   sendEmail?: boolean;
+  includeGmailAlerts?: boolean;
+  alertsOnly?: boolean;
   maxAgeHours?: number;
-  runType?: "manual_scan" | "scheduled_scan";
+  runType?: "manual_scan" | "scheduled_scan" | "gmail_alerts";
 }) {
   const startedAt = Date.now();
   const profile = await prisma.candidateProfile.findUnique({ where: { id: "default" } });
@@ -182,9 +195,9 @@ export async function runWatchlistScan(options?: {
     return { runLog, errors: [], emailResult: undefined };
   }
 
-  const companies = await prisma.companyWatchlist.findMany({
-    where: { enabled: true },
-  });
+  const companies = options?.alertsOnly
+    ? []
+    : await prisma.companyWatchlist.findMany({ where: { enabled: true } });
 
   let jobsFound = 0;
   let jobsNew = 0;
@@ -199,7 +212,7 @@ export async function runWatchlistScan(options?: {
       companyBreakdown.push({ company: company.name, found: fetched.length });
 
       for (const item of fetched) {
-        const res = await ingestAndScoreJob(item, { maxAgeHours: options?.maxAgeHours ?? 48 });
+        const res = await ingestAndScoreJob(item, { maxAgeHours: options?.maxAgeHours ?? 24 });
         if (res.status === "created") {
           jobsNew += 1;
           if ((res.score ?? 0) >= 70) {
@@ -219,12 +232,36 @@ export async function runWatchlistScan(options?: {
     }
   }
 
+  let alertSummary = "";
+  if (options?.includeGmailAlerts !== false) {
+    const alertRes = await fetchGmailJobAlerts(options?.maxAgeHours ?? 24);
+    if (alertRes.error) {
+      errors.push(`Gmail Alerts: ${alertRes.error}`);
+    } else {
+      jobsFound += alertRes.jobsExtracted.length;
+      for (const item of alertRes.jobsExtracted) {
+        const res = await ingestAndScoreJob(item, { maxAgeHours: options?.maxAgeHours ?? 48 });
+        if (res.status === "created") {
+          jobsNew += 1;
+          if ((res.score ?? 0) >= 70) {
+            jobsShortlisted += 1;
+          }
+        }
+      }
+      alertSummary = ` Gmail alerts: ${alertRes.emailsScanned} emails (${alertRes.jobsExtracted.length} jobs).`;
+    }
+  }
+
   const status =
-    errors.length === 0 ? "success" : errors.length < companies.length ? "partial" : "failed";
+    errors.length === 0
+      ? "success"
+      : jobsNew > 0 || companies.length > errors.length
+        ? "partial"
+        : "failed";
   const summary =
-    companies.length === 0
-      ? "No enabled watchlist companies. Enable or add a company in Automation & Sources."
-      : `Scanned ${companies.length} companies. Found ${jobsFound}, new ${jobsNew}, shortlisted ${jobsShortlisted}.${
+    companies.length === 0 && !alertSummary
+      ? `No enabled watchlist companies.${errors.length > 0 ? ` ${errors.join("; ")}` : ""}`
+      : `Scanned ${companies.length} watchlist boards.${alertSummary} Found ${jobsFound}, new ${jobsNew}, shortlisted ${jobsShortlisted}.${
           errors.length > 0 ? ` Errors: ${errors.join("; ")}` : ""
         }`;
 
@@ -236,7 +273,7 @@ export async function runWatchlistScan(options?: {
       jobsNew,
       jobsShortlisted,
       durationMs: Date.now() - startedAt,
-      summary,
+      summary: summary.trim(),
       detailsJson: JSON.stringify(companyBreakdown),
     },
   });
@@ -246,7 +283,7 @@ export async function runWatchlistScan(options?: {
     const { digestEmail, digestEnabled } = await getCandidateContext();
     if (digestEnabled && digestEmail && !digestEmail.includes("example.com")) {
       const topMatches = await prisma.job.findMany({
-        where: { status: "Shortlisted" },
+        where: { status: { in: ["Shortlisted", "Application Prepared"] } },
         include: { match: true },
         orderBy: { firstSeenAt: "desc" },
         take: 10,
