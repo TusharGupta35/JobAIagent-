@@ -98,29 +98,25 @@ export function detectSuspiciousJob(job: NormalizedJobInput): {
 /** Returns true if a job's location clearly targets a non-India region/country rather than India or Worldwide. */
 export function isForeignRestrictedLocation(location: string, description = ""): boolean {
   const loc = location.trim().toLowerCase();
-  if (!loc || loc === "unspecified" || loc === "check posting") {
-    return false;
-  }
-
   const indiaOrGlobal =
-    /\b(india|mumbai|navi mumbai|thane|pune|delhi|ncr|new delhi|gurugram|gurgaon|noida|bengaluru|bangalore|hyderabad|chennai|kolkata|apac|worldwide|anywhere|global)\b/i;
-  if (indiaOrGlobal.test(loc)) {
-    return false;
+    /\b(india|mumbai|navi mumbai|thane|pune|delhi|ncr|new delhi|gurugram|gurgaon|noida|bengaluru|bangalore|hyderabad|chennai|kolkata|ahmedabad|worldwide|anywhere|global)\b/i;
+
+  if (loc && loc !== "unspecified" && loc !== "check posting" && !indiaOrGlobal.test(loc)) {
+    const foreignRegions =
+      /\b(uk|u\.k\.|gb|united kingdom|great britain|england|scotland|wales|northern ireland|london|manchester|birmingham|bristol|edinburgh|glasgow|leeds|cambridge|oxford|ireland|dublin|germany|deutschland|berlin|munich|münchen|hamburg|frankfurt|cologne|stuttgart|europe|eu|eu only|eea|emea|latam|americas|north america|usa|u\.s\.|u\.s\.a|united states|us only|san francisco|new york|nyc|austin|seattle|boston|chicago|denver|california|texas|canada|toronto|vancouver|montreal|australia|sydney|melbourne|france|paris|lyon|netherlands|amsterdam|rotterdam|spain|madrid|barcelona|portugal|lisbon|poland|warsaw|krakow|italy|milan|rome|sweden|stockholm|norway|denmark|copenhagen|switzerland|zurich|austria|vienna|belgium|brussels)\b/i;
+    if (foreignRegions.test(loc)) {
+      return true;
+    }
   }
 
-  const foreignRegions =
-    /\b(uk|united kingdom|england|london|manchester|scotland|ireland|dublin|germany|deutschland|berlin|munich|hamburg|frankfurt|europe|eu only|emea|latam|usa|u\.s\.|united states|us only|san francisco|new york|austin|seattle|boston|canada|toronto|vancouver|australia|sydney|melbourne|france|paris|netherlands|amsterdam|spain|poland|brazil)\b/i;
-  if (foreignRegions.test(loc)) {
+  const descHead = description.slice(0, 2500).toLowerCase();
+  const foreignDescriptionSignals =
+    /\b(must reside in (the )?(us|usa|uk|united kingdom|eu|europe|canada|germany)|right to work in (the )?(uk|united kingdom|us|usa|eu|europe|canada|germany|australia)|eligible to work in (the )?(uk|united kingdom|us|usa|eu|europe)|uk[- ]based|based in (the )?(uk|united kingdom|london|us|usa|united states|germany|berlin|europe)|us citizenship|eu work permit|german speaking|uk\/eu|gmt\/bst|bst timezone|cet timezone)\b/i;
+  if (foreignDescriptionSignals.test(descHead) && !indiaOrGlobal.test(loc) && !indiaOrGlobal.test(descHead)) {
     return true;
   }
 
-  const descHead = description.slice(0, 1500).toLowerCase();
-  if (
-    /\b(must reside in (the )?(us|usa|uk|united kingdom|eu|europe|canada|germany)|us citizenship|work authorization in (the )?(us|usa|uk)|eu work permit|german speaking)\b/i.test(
-      descHead
-    ) &&
-    !indiaOrGlobal.test(descHead)
-  ) {
+  if (/(£\s?\d|gbp\s?\d|\bper annum\b.*\b(uk|london|£))/i.test(descHead) && !indiaOrGlobal.test(loc) && !indiaOrGlobal.test(descHead)) {
     return true;
   }
 

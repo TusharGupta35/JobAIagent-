@@ -79,6 +79,11 @@ export async function ingestAndScoreJob(
     maxAgeHours: options?.maxAgeHours,
   });
 
+  // Never store foreign-country postings (e.g., UK / US / EU) in the local jobs list
+  if (!eligibility.eligible && eligibility.reason?.startsWith("Location (")) {
+    return { status: "filtered" };
+  }
+
   const initialStatus = suspicious.isSuspicious
     ? "Rejected"
     : !eligibility.eligible

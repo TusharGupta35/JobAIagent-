@@ -246,6 +246,31 @@ interface ArbeitnowJob {
   created_at: number;
 }
 
+interface JobicyJob {
+  id: number;
+  url: string;
+  jobTitle: string;
+  companyName: string;
+  jobGeo?: string;
+  jobType?: string[];
+  pubDate?: string;
+  jobDescription?: string;
+  annualSalaryMin?: string;
+  annualSalaryMax?: string;
+  salaryCurrency?: string;
+}
+
+interface HimalayasJob {
+  guid?: string;
+  title: string;
+  companyName: string;
+  applicationLink?: string;
+  pubDate?: number;
+  locationRestrictions?: string[];
+  description?: string;
+  excerpt?: string;
+}
+
 function isRelevantSoftwareRole(title: string, description: string): boolean {
   const titleLower = title.toLowerCase();
   if (/\((m\/w\/d|f\/m\/d|w\/m\/d)\)/i.test(title)) return false;
@@ -260,7 +285,7 @@ function isRelevantSoftwareRole(title: string, description: string): boolean {
   if (!isTechTitle) return false;
 
   const text = `${title}\n${description}`.toLowerCase();
-  if (/\b(german speaking|deutschland|homeoffice|eu only|us only|must reside in)\b/i.test(text)) {
+  if (/\b(german speaking|deutschland|homeoffice|eu only|us only|uk only|must reside in)\b/i.test(text)) {
     return false;
   }
 
@@ -269,7 +294,7 @@ function isRelevantSoftwareRole(title: string, description: string): boolean {
   );
 }
 
-/** Query public, unauthenticated remote/tech job feeds (Remotive & Arbeitnow). */
+/** Query public, unauthenticated India-eligible remote/tech job feeds (Remotive, Jobicy India, Himalayas, Arbeitnow India/Global). */
 export async function fetchPublicTechJobFeeds(maxAgeHours = 48): Promise<{
   jobs: NormalizedJobInput[];
   errors: string[];
@@ -277,8 +302,10 @@ export async function fetchPublicTechJobFeeds(maxAgeHours = 48): Promise<{
   const jobs: NormalizedJobInput[] = [];
   const errors: string[] = [];
   const cutoffMs = Date.now() - maxAgeHours * 60 * 60 * 1000;
+  const indiaOrWorldwideRe =
+    /\b(india|mumbai|navi mumbai|thane|pune|delhi|ncr|gurugram|noida|bengaluru|bangalore|hyderabad|apac|worldwide|anywhere|global)\b/i;
 
-  // 1. Remotive Software Dev public feed
+  // 1. Remotive Software Dev public feed (strict India / APAC / Worldwide only)
   try {
     const res = await fetch("https://remotive.com/api/remote-jobs?category=software-dev&limit=40", {
       headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
@@ -291,8 +318,8 @@ export async function fetchPublicTechJobFeeds(maxAgeHours = 48): Promise<{
         const postedAt = j.publication_date ? new Date(j.publication_date) : null;
         if (postedAt && postedAt.getTime() < cutoffMs) continue;
 
-        const loc = j.candidate_required_location || "Remote";
-        if (!/worldwide|anywhere|india|apac|global|remote/i.test(loc)) continue;
+        const loc = j.candidate_required_location || "";
+        if (!indiaOrWorldwideRe.test(loc)) continue;
 
         const plainDesc = stripHtmlPlain(j.description || "");
         if (isForeignRestrictedLocation(loc, plainDesc)) continue;
@@ -304,7 +331,7 @@ export async function fetchPublicTechJobFeeds(maxAgeHours = 48): Promise<{
           ats: "remotive",
           company: j.company_name,
           title: j.title,
-          location: loc,
+          location: loc || "Worldwide Remote",
           workArrangement: "remote",
           employmentType: j.job_type || "full-time",
           salaryRange: j.salary || undefined,
@@ -318,7 +345,90 @@ export async function fetchPublicTechJobFeeds(maxAgeHours = 48): Promise<{
     errors.push(`Remotive: ${err instanceof Error ? err.message : String(err)}`);
   }
 
-  // 2. Arbeitnow public job board API
+  // 2. Jobicy India remote jobs feed
+  try {
+    const res = await fetch("https://jobicy.com/api/v2/remote-jobs?count=30&geo=india", {
+      headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+      signal: AbortSignal.timeout(10000),
+      cache: "no-store",
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { jobs?: JobicyJob[] };
+      for (const j of data.jobs ?? []) {
+        const postedAt = j.pubDate ? new Date(j.pubDate) : null;
+        if (postedAt && !Number.isNaN(postedAt.getTime()) && postedAt.getTime() < cutoffMs) continue;
+
+        const loc = j.jobGeo || "India / APAC Remote";
+        if (!indiaOrWorldwideRe.test(loc)) continue;
+
+        const plainDesc = stripHtmlPlain(j.jobDescription || "");
+        if (isForeignRestrictedLocation(loc, plainDesc)) continue;
+        if (!isRelevantSoftwareRole(j.jobTitle, plainDesc)) continue;
+
+        jobs.push({
+          externalId: String(j.id),
+          source: "jobicy_india",
+          ats: "jobicy",
+          company: j.companyName,
+          title: j.jobTitle,
+          location: loc,
+          workArrangement: "remote",
+          employmentType: Array.isArray(j.jobType) ? j.jobType.join(", ") : "full-time",
+          salaryRange:
+            j.annualSalaryMin && j.salaryCurrency
+              ? `${j.salaryCurrency} ${j.annualSalaryMin}${j.annualSalaryMax ? `-${j.annualSalaryMax}` : ""}`
+              : undefined,
+          description: plainDesc.slice(0, 8000),
+          url: canonicalizeUrl(j.url),
+          postedAt,
+        });
+      }
+    }
+  } catch (err) {
+    errors.push(`Jobicy: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  // 3. Himalayas public feed (strict Worldwide or India locationRestrictions only)
+  try {
+    const res = await fetch("https://himalayas.app/jobs/api?limit=30", {
+      headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+      signal: AbortSignal.timeout(10000),
+      cache: "no-store",
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { jobs?: HimalayasJob[] };
+      for (const j of data.jobs ?? []) {
+        const postedAt = j.pubDate ? new Date(j.pubDate * 1000) : null;
+        if (postedAt && postedAt.getTime() < cutoffMs) continue;
+
+        const restrictions = Array.isArray(j.locationRestrictions) ? j.locationRestrictions : [];
+        const loc = restrictions.length > 0 ? restrictions.join(", ") : "Worldwide Remote";
+        if (restrictions.length > 0 && !indiaOrWorldwideRe.test(loc)) continue;
+
+        const plainDesc = stripHtmlPlain(j.description || j.excerpt || "");
+        if (isForeignRestrictedLocation(loc, plainDesc)) continue;
+        if (!isRelevantSoftwareRole(j.title, plainDesc)) continue;
+        if (!j.applicationLink) continue;
+
+        jobs.push({
+          externalId: j.guid ? canonicalizeUrl(j.guid) : undefined,
+          source: "himalayas_feed",
+          ats: "himalayas",
+          company: j.companyName,
+          title: j.title,
+          location: loc,
+          workArrangement: "remote",
+          description: plainDesc.slice(0, 8000),
+          url: canonicalizeUrl(j.applicationLink),
+          postedAt,
+        });
+      }
+    }
+  } catch (err) {
+    errors.push(`Himalayas: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  // 4. Arbeitnow public job board API (ONLY keep explicit India / target-city / Worldwide entries; reject UK/EU remote)
   try {
     const res = await fetch("https://www.arbeitnow.com/api/job-board-api", {
       headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
@@ -330,8 +440,8 @@ export async function fetchPublicTechJobFeeds(maxAgeHours = 48): Promise<{
       for (const j of data.data ?? []) {
         const postedAt = j.created_at ? new Date(j.created_at * 1000) : null;
         if (postedAt && postedAt.getTime() < cutoffMs) continue;
-        const loc = j.location || (j.remote ? "Remote" : "Unspecified");
-        if (!j.remote && !/india|remote|mumbai|thane|pune|delhi|ncr|gurugram|noida/i.test(loc)) continue;
+        const loc = j.location || "";
+        if (!indiaOrWorldwideRe.test(loc)) continue;
 
         const plainDesc = stripHtmlPlain(j.description || "");
         if (isForeignRestrictedLocation(loc, plainDesc)) continue;
@@ -343,7 +453,7 @@ export async function fetchPublicTechJobFeeds(maxAgeHours = 48): Promise<{
           ats: "arbeitnow",
           company: j.company_name,
           title: j.title,
-          location: j.location || (j.remote ? "Remote" : "Unspecified"),
+          location: loc,
           workArrangement: j.remote ? "remote" : "unknown",
           description: plainDesc.slice(0, 8000),
           url: canonicalizeUrl(j.url),
@@ -355,5 +465,5 @@ export async function fetchPublicTechJobFeeds(maxAgeHours = 48): Promise<{
     errors.push(`Arbeitnow: ${err instanceof Error ? err.message : String(err)}`);
   }
 
-  return { jobs: jobs.slice(0, 10), errors };
+  return { jobs: jobs.slice(0, 12), errors };
 }
