@@ -179,9 +179,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           />
         </div>
       )}
-      <aside className="no-print w-full md:w-64 shrink-0 border-b md:border-b-0 md:border-r surface-shell p-5 flex flex-col justify-between md:min-h-screen">
+      <aside className="no-print w-full md:w-64 shrink-0 border-b md:border-b-0 md:border-r surface-shell p-4 flex flex-col justify-between md:sticky md:top-0 md:h-screen md:overflow-y-auto">
         <div>
-          <div className="mb-6 space-y-4">
+          <div className="mb-4 space-y-3">
             <div className="flex items-center gap-2.5">
               <span
                 className="h-7 w-7 rounded-lg flex items-center justify-center text-white text-xs font-bold"
@@ -198,7 +198,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               href="/profile"
               onClick={() => startNav("/profile", "Profile")}
-              className="surface-subcard flex flex-col items-center text-center gap-2.5 rounded-xl p-4 hover:opacity-90 transition-opacity"
+              className="surface-subcard flex flex-col items-center text-center gap-2 rounded-xl p-3 hover:opacity-90 transition-opacity"
             >
               <img
                 src="/avatar.jpg"
@@ -213,7 +213,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           </div>
 
-          <nav className="flex md:flex-col overflow-x-auto md:overflow-visible gap-1.5">
+          <nav className="flex md:flex-col overflow-x-auto md:overflow-visible gap-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = pathname === item.href;
@@ -222,7 +222,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   onClick={() => startNav(item.href, item.label)}
-                  className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                  className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                     active ? "accent-pill" : "text-secondary hover:opacity-90"
                   }`}
                 >
@@ -234,7 +234,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
 
-        <div className="hidden md:block space-y-3 mt-6">
+        <div className="hidden md:block space-y-2.5 mt-4">
           <ThemeSwitcherBar
             theme={theme}
             setTheme={setTheme}
