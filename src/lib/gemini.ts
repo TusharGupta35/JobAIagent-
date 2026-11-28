@@ -156,97 +156,113 @@ totalScore MUST equal the sum of the 6 category scores.`;
     },
   };
 
-  const response = await ai.models.generateContent({
-    model,
-    contents: JSON.stringify(promptPayload),
-    config: {
-      systemInstruction,
-      temperature: 0.1,
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          skillScore: { type: Type.INTEGER },
-          experienceScore: { type: Type.INTEGER },
-          responsibilitiesScore: { type: Type.INTEGER },
-          roleScore: { type: Type.INTEGER },
-          locationScore: { type: Type.INTEGER },
-          compensationScore: { type: Type.INTEGER },
-          matchingSkills: { type: Type.ARRAY, items: { type: Type.STRING } },
-          missingSkills: { type: Type.ARRAY, items: { type: Type.STRING } },
-          mandatoryGaps: { type: Type.ARRAY, items: { type: Type.STRING } },
-          reasoning: { type: Type.STRING },
-          confidence: { type: Type.STRING },
-          suggestedVariant: { type: Type.STRING },
-          suggestedAction: { type: Type.STRING },
+  try {
+    const response = await Promise.race([
+      ai.models.generateContent({
+        model,
+        contents: JSON.stringify(promptPayload),
+        config: {
+          systemInstruction,
+          temperature: 0.1,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              skillScore: { type: Type.INTEGER },
+              experienceScore: { type: Type.INTEGER },
+              responsibilitiesScore: { type: Type.INTEGER },
+              roleScore: { type: Type.INTEGER },
+              locationScore: { type: Type.INTEGER },
+              compensationScore: { type: Type.INTEGER },
+              matchingSkills: { type: Type.ARRAY, items: { type: Type.STRING } },
+              missingSkills: { type: Type.ARRAY, items: { type: Type.STRING } },
+              mandatoryGaps: { type: Type.ARRAY, items: { type: Type.STRING } },
+              reasoning: { type: Type.STRING },
+              confidence: { type: Type.STRING },
+              suggestedVariant: { type: Type.STRING },
+              suggestedAction: { type: Type.STRING },
+            },
+            required: [
+              "skillScore",
+              "experienceScore",
+              "responsibilitiesScore",
+              "roleScore",
+              "locationScore",
+              "compensationScore",
+              "matchingSkills",
+              "missingSkills",
+              "mandatoryGaps",
+              "reasoning",
+              "confidence",
+              "suggestedVariant",
+              "suggestedAction",
+            ],
+          },
         },
-        required: [
-          "skillScore",
-          "experienceScore",
-          "responsibilitiesScore",
-          "roleScore",
-          "locationScore",
-          "compensationScore",
-          "matchingSkills",
-          "missingSkills",
-          "mandatoryGaps",
-          "reasoning",
-          "confidence",
-          "suggestedVariant",
-          "suggestedAction",
-        ],
-      },
-    },
-  });
+      }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Gemini request timed out after 15s")), 15000)
+      ),
+    ]);
 
-  const text = response.text;
-  if (!text) {
-    throw new Error("Empty response from Gemini API");
+    const text = response.text;
+    if (!text) {
+      throw new Error("Empty response from Gemini API");
+    }
+
+    const parsed = JSON.parse(text);
+    const skillScore = Math.max(0, Math.min(35, Number(parsed.skillScore) || 0));
+    const experienceScore = Math.max(0, Math.min(20, Number(parsed.experienceScore) || 0));
+    const responsibilitiesScore = Math.max(
+      0,
+      Math.min(20, Number(parsed.responsibilitiesScore) || 0)
+    );
+    const roleScore = Math.max(0, Math.min(10, Number(parsed.roleScore) || 0));
+    const locationScore = Math.max(0, Math.min(10, Number(parsed.locationScore) || 0));
+    const compensationScore = Math.max(0, Math.min(5, Number(parsed.compensationScore) || 0));
+    const totalScore =
+      skillScore +
+      experienceScore +
+      responsibilitiesScore +
+      roleScore +
+      locationScore +
+      compensationScore;
+
+    return {
+      totalScore,
+      skillScore,
+      experienceScore,
+      responsibilitiesScore,
+      roleScore,
+      locationScore,
+      compensationScore,
+      recommendation: getRecommendationBand(totalScore),
+      matchingSkills: Array.isArray(parsed.matchingSkills) ? parsed.matchingSkills : [],
+      missingSkills: Array.isArray(parsed.missingSkills) ? parsed.missingSkills : [],
+      mandatoryGaps: Array.isArray(parsed.mandatoryGaps) ? parsed.mandatoryGaps : [],
+      reasoning: String(parsed.reasoning || ""),
+      confidence: ["high", "medium", "low"].includes(parsed.confidence)
+        ? parsed.confidence
+        : "medium",
+      suggestedVariant: [
+        "Backend .NET",
+        "Full Stack .NET + React",
+        "Cloud / Backend",
+        "General SWE",
+      ].includes(parsed.suggestedVariant)
+        ? parsed.suggestedVariant
+        : "Backend .NET",
+      suggestedAction: ["Shortlist", "Review", "Reject"].includes(parsed.suggestedAction)
+        ? parsed.suggestedAction
+        : totalScore >= 70
+          ? "Shortlist"
+          : "Review",
+    };
+  } catch (err) {
+    const fallback = heuristicScoreJob(job, candidate);
+    fallback.reasoning = `${fallback.reasoning} (Gemini fallback: ${
+      err instanceof Error ? err.message : String(err)
+    })`;
+    return fallback;
   }
-
-  const parsed = JSON.parse(text);
-  const skillScore = Math.max(0, Math.min(35, Number(parsed.skillScore) || 0));
-  const experienceScore = Math.max(0, Math.min(20, Number(parsed.experienceScore) || 0));
-  const responsibilitiesScore = Math.max(0, Math.min(20, Number(parsed.responsibilitiesScore) || 0));
-  const roleScore = Math.max(0, Math.min(10, Number(parsed.roleScore) || 0));
-  const locationScore = Math.max(0, Math.min(10, Number(parsed.locationScore) || 0));
-  const compensationScore = Math.max(0, Math.min(5, Number(parsed.compensationScore) || 0));
-  const totalScore =
-    skillScore +
-    experienceScore +
-    responsibilitiesScore +
-    roleScore +
-    locationScore +
-    compensationScore;
-
-  return {
-    totalScore,
-    skillScore,
-    experienceScore,
-    responsibilitiesScore,
-    roleScore,
-    locationScore,
-    compensationScore,
-    recommendation: getRecommendationBand(totalScore),
-    matchingSkills: Array.isArray(parsed.matchingSkills) ? parsed.matchingSkills : [],
-    missingSkills: Array.isArray(parsed.missingSkills) ? parsed.missingSkills : [],
-    mandatoryGaps: Array.isArray(parsed.mandatoryGaps) ? parsed.mandatoryGaps : [],
-    reasoning: String(parsed.reasoning || ""),
-    confidence: ["high", "medium", "low"].includes(parsed.confidence)
-      ? parsed.confidence
-      : "medium",
-    suggestedVariant: [
-      "Backend .NET",
-      "Full Stack .NET + React",
-      "Cloud / Backend",
-      "General SWE",
-    ].includes(parsed.suggestedVariant)
-      ? parsed.suggestedVariant
-      : "Backend .NET",
-    suggestedAction: ["Shortlist", "Review", "Reject"].includes(parsed.suggestedAction)
-      ? parsed.suggestedAction
-      : totalScore >= 70
-        ? "Shortlist"
-        : "Review",
-  };
 }

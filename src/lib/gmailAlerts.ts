@@ -1,7 +1,11 @@
-import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import { GoogleGenAI, Type } from "@google/genai";
 import { NormalizedJobInput, canonicalizeUrl } from "./filters";
+import {
+  createGmailImapClient,
+  formatImapError,
+  getGmailImapConfig,
+} from "./imapHelper";
 
 export interface AlertExtractionResult {
   emailsScanned: number;
@@ -135,24 +139,16 @@ Only return real job postings that have a title, company name, and direct job UR
 
 /** Connect to Gmail IMAP and extract job postings from alert emails sent in the last 24–48h. */
 export async function fetchGmailJobAlerts(hoursBack = 24): Promise<AlertExtractionResult> {
-  const user = process.env.GMAIL_USER;
-  const pass = process.env.GMAIL_APP_PASSWORD;
-
-  if (!user || !pass || pass === "your_16_char_app_password") {
+  const creds = getGmailImapConfig();
+  if ("error" in creds) {
     return {
       emailsScanned: 0,
       jobsExtracted: [],
-      error: "Gmail IMAP skipped: GMAIL_USER or GMAIL_APP_PASSWORD not configured in .env",
+      error: creds.error,
     };
   }
 
-  const client = new ImapFlow({
-    host: "imap.gmail.com",
-    port: 993,
-    secure: true,
-    auth: { user, pass },
-    logger: false,
-  });
+  const client = createGmailImapClient(creds.user, creds.pass);
 
   const jobsExtracted: NormalizedJobInput[] = [];
   let emailsScanned = 0;
@@ -206,7 +202,7 @@ export async function fetchGmailJobAlerts(hoursBack = 24): Promise<AlertExtracti
     return {
       emailsScanned,
       jobsExtracted,
-      error: err instanceof Error ? err.message : String(err),
+      error: formatImapError(err),
     };
   }
 }

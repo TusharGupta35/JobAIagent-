@@ -138,7 +138,11 @@ export function SourcesClient({
           includeGmailAlerts: true,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setScanResult(`Scan failed: ${data.error || `HTTP ${res.status}`}`);
+        return;
+      }
       const emailMsg = data.emailResult
         ? data.emailResult.sent
           ? " · Gmail digest sent!"
@@ -146,6 +150,8 @@ export function SourcesClient({
         : "";
       setScanResult(`${data.runLog?.summary ?? "Scan complete"}${emailMsg}`);
       await refresh();
+    } catch (err) {
+      setScanResult(`Scan error: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setScanning(false);
     }
@@ -160,13 +166,19 @@ export function SourcesClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ daysBack: 14 }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setScanResult(`Status sync failed: ${data.error || `HTTP ${res.status}`}`);
+        return;
+      }
       setScanResult(
         data.error
-          ? `Status sync error: ${data.error}`
+          ? `Status sync note: ${data.error}`
           : `Gmail Status Sync: checked ${data.emailsChecked} application emails (14d), applied ${data.updatesApplied} status update(s).`
       );
       await refresh();
+    } catch (err) {
+      setScanResult(`Status sync error: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setScanning(false);
     }

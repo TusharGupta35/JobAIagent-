@@ -59,7 +59,7 @@ export function safeParseArray(json: string): string[] {
 
 export async function ingestAndScoreJob(
   input: NormalizedJobInput,
-  options?: { maxAgeHours?: number }
+  options?: { maxAgeHours?: number; autoPrepare?: boolean }
 ): Promise<{ status: "created" | "duplicate" | "filtered" | "suspicious"; jobId?: string; score?: number }> {
   const dedupeKey = buildDedupeKey(input);
   const existing = await prisma.job.findUnique({ where: { dedupeKey } });
@@ -162,17 +162,49 @@ export async function ingestAndScoreJob(
       },
     });
 
-    const profile = await prisma.candidateProfile.findUnique({ where: { id: "default" } });
-    if ((profile?.automationLevel ?? 1) >= 1) {
-      try {
-        await prepareApplicationMaterials(job.id);
-      } catch {
-        // Keep Shortlisted record even if tailoring call fails
+    if (options?.autoPrepare !== false) {
+      const profile = await prisma.candidateProfile.findUnique({ where: { id: "default" } });
+      if ((profile?.automationLevel ?? 1) >= 1) {
+        try {
+          await prepareApplicationMaterials(job.id);
+        } catch {
+          // Keep Shortlisted record even if tailoring call fails
+        }
       }
     }
   }
 
   return { status: "created", jobId: job.id, score: analysis.totalScore };
+}
+
+async function ingestBatch(
+  items: NormalizedJobInput[],
+  maxAgeHours: number,
+  concurrency = 4
+): Promise<{
+  created: number;
+  shortlistedIds: Array<{ jobId: string; score: number }>;
+}> {
+  let created = 0;
+  const shortlistedIds: Array<{ jobId: string; score: number }> = [];
+  const capped = items.slice(0, 15);
+
+  for (let i = 0; i < capped.length; i += concurrency) {
+    const slice = capped.slice(i, i + concurrency);
+    const results = await Promise.all(
+      slice.map((item) => ingestAndScoreJob(item, { maxAgeHours, autoPrepare: false }))
+    );
+    for (const res of results) {
+      if (res.status === "created") {
+        created += 1;
+        if (res.jobId && (res.score ?? 0) >= 70) {
+          shortlistedIds.push({ jobId: res.jobId, score: res.score ?? 0 });
+        }
+      }
+    }
+  }
+
+  return { created, shortlistedIds };
 }
 
 export async function runWatchlistScan(options?: {
@@ -204,6 +236,7 @@ export async function runWatchlistScan(options?: {
   let jobsFound = 0;
   let jobsNew = 0;
   let jobsShortlisted = 0;
+  const shortlistedToPrep: Array<{ jobId: string; score: number }> = [];
   const errors: string[] = [];
   const companyBreakdown: Array<{ company: string; found: number; error?: string }> = [];
 
@@ -213,15 +246,10 @@ export async function runWatchlistScan(options?: {
       jobsFound += fetched.length;
       companyBreakdown.push({ company: company.name, found: fetched.length });
 
-      for (const item of fetched) {
-        const res = await ingestAndScoreJob(item, { maxAgeHours: options?.maxAgeHours ?? 24 });
-        if (res.status === "created") {
-          jobsNew += 1;
-          if ((res.score ?? 0) >= 70) {
-            jobsShortlisted += 1;
-          }
-        }
-      }
+      const batch = await ingestBatch(fetched, options?.maxAgeHours ?? 24);
+      jobsNew += batch.created;
+      jobsShortlisted += batch.shortlistedIds.length;
+      shortlistedToPrep.push(...batch.shortlistedIds);
 
       await prisma.companyWatchlist.update({
         where: { id: company.id },
@@ -241,15 +269,10 @@ export async function runWatchlistScan(options?: {
       errors.push(`Gmail Alerts: ${alertRes.error}`);
     } else {
       jobsFound += alertRes.jobsExtracted.length;
-      for (const item of alertRes.jobsExtracted) {
-        const res = await ingestAndScoreJob(item, { maxAgeHours: options?.maxAgeHours ?? 48 });
-        if (res.status === "created") {
-          jobsNew += 1;
-          if ((res.score ?? 0) >= 70) {
-            jobsShortlisted += 1;
-          }
-        }
-      }
+      const batch = await ingestBatch(alertRes.jobsExtracted, options?.maxAgeHours ?? 48);
+      jobsNew += batch.created;
+      jobsShortlisted += batch.shortlistedIds.length;
+      shortlistedToPrep.push(...batch.shortlistedIds);
       alertSummary = ` Gmail alerts: ${alertRes.emailsScanned} emails (${alertRes.jobsExtracted.length} jobs).`;
     }
   }
@@ -261,16 +284,21 @@ export async function runWatchlistScan(options?: {
       errors.push(...feeds.errors);
     }
     jobsFound += feeds.jobs.length;
-    for (const item of feeds.jobs) {
-      const res = await ingestAndScoreJob(item, { maxAgeHours: options?.maxAgeHours ?? 48 });
-      if (res.status === "created") {
-        jobsNew += 1;
-        if ((res.score ?? 0) >= 70) {
-          jobsShortlisted += 1;
-        }
-      }
-    }
+    const batch = await ingestBatch(feeds.jobs, options?.maxAgeHours ?? 48);
+    jobsNew += batch.created;
+    jobsShortlisted += batch.shortlistedIds.length;
+    shortlistedToPrep.push(...batch.shortlistedIds);
     publicFeedSummary = ` Public tech feeds: ${feeds.jobs.length} relevant.`;
+  }
+
+  // Auto-prepare up to top 3 shortlisted matches per run to keep scans fast
+  if ((profile?.automationLevel ?? 1) >= 1 && shortlistedToPrep.length > 0) {
+    const topPrep = [...shortlistedToPrep]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3);
+    await Promise.all(
+      topPrep.map((item) => prepareApplicationMaterials(item.jobId).catch(() => null))
+    );
   }
 
   const status =

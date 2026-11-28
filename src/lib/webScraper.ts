@@ -345,5 +345,5 @@ export async function fetchPublicTechJobFeeds(maxAgeHours = 48): Promise<{
     errors.push(`Arbeitnow: ${err instanceof Error ? err.message : String(err)}`);
   }
 
-  return { jobs, errors };
+  return { jobs: jobs.slice(0, 10), errors };
 }

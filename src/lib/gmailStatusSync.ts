@@ -1,8 +1,12 @@
-import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "./prisma";
 import { buildDedupeKey } from "./filters";
+import {
+  createGmailImapClient,
+  formatImapError,
+  getGmailImapConfig,
+} from "./imapHelper";
 
 export type SyncedStage =
   | "Applied"
@@ -131,15 +135,13 @@ Set isApplicationUpdate=false and stage="Ignore" for newsletters, job alerts, ma
 /** Scan recent Gmail inbox emails for application confirmations, assessments, interviews, and rejections. */
 export async function syncApplicationStatusesFromGmail(daysBack = 7): Promise<StatusSyncResult> {
   const startedAt = Date.now();
-  const user = process.env.GMAIL_USER;
-  const pass = process.env.GMAIL_APP_PASSWORD;
-
-  if (!user || !pass || pass === "your_16_char_app_password") {
+  const creds = getGmailImapConfig();
+  if ("error" in creds) {
     return {
       emailsChecked: 0,
       updatesApplied: 0,
       updatedItems: [],
-      error: "Gmail IMAP skipped: GMAIL_USER or GMAIL_APP_PASSWORD not configured in .env",
+      error: creds.error,
     };
   }
 
@@ -154,13 +156,7 @@ export async function syncApplicationStatusesFromGmail(daysBack = 7): Promise<St
     ])
   );
 
-  const client = new ImapFlow({
-    host: "imap.gmail.com",
-    port: 993,
-    secure: true,
-    auth: { user, pass },
-    logger: false,
-  });
+  const client = createGmailImapClient(creds.user, creds.pass);
 
   let emailsChecked = 0;
   let updatesApplied = 0;
@@ -362,7 +358,7 @@ export async function syncApplicationStatusesFromGmail(daysBack = 7): Promise<St
     } catch {
       // ignore close errors
     }
-    const errorMsg = err instanceof Error ? err.message : String(err);
+    const errorMsg = formatImapError(err);
     await prisma.runLog.create({
       data: {
         runType: "gmail_status_sync",

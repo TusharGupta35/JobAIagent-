@@ -82,7 +82,11 @@ export function TrackerClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ daysBack: 14 }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSyncMsg(`Sync failed: ${data.error || `HTTP ${res.status}`}`);
+        return;
+      }
       if (data.error) {
         setSyncMsg(`Sync note: ${data.error}`);
       } else {
@@ -93,6 +97,8 @@ export function TrackerClient({
       const appsRes = await fetch("/api/applications").then((r) => r.json());
       setApps(appsRes.applications ?? []);
       router.refresh();
+    } catch (err) {
+      setSyncMsg(`Sync error: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setSyncingGmail(false);
     }

@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { getGmailImapConfig } from "./imapHelper";
 
 export interface DigestJobSummary {
   company: string;
@@ -19,20 +20,19 @@ export async function sendDailyDigestEmail(params: {
   awaitingActionCount: number;
   topJobs: DigestJobSummary[];
 }): Promise<{ sent: boolean; messageId?: string; reason?: string }> {
-  const user = process.env.GMAIL_USER;
-  const pass = process.env.GMAIL_APP_PASSWORD;
-
-  if (!user || !pass || pass === "your_16_char_app_password") {
+  const creds = getGmailImapConfig();
+  if ("error" in creds) {
     return {
       sent: false,
-      reason: "Gmail credentials (GMAIL_USER / GMAIL_APP_PASSWORD) are not configured in .env",
+      reason: creds.error,
     };
   }
 
   const transporter = nodemailer.createTransport({
     service: "gmail",
-    auth: { user, pass },
+    auth: { user: creds.user, pass: creds.pass },
   });
+  const user = creds.user;
 
   const dateStr = new Date().toLocaleDateString("en-IN", {
     weekday: "short",
