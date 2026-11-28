@@ -160,19 +160,28 @@ export async function fetchGmailJobAlerts(hoursBack = 24): Promise<AlertExtracti
     try {
       const since = new Date(Date.now() - hoursBack * 60 * 60 * 1000);
       const uids = await client.search({ since }, { uid: true });
-      const recentUids = Array.isArray(uids) ? uids.slice(-40) : [];
+      const recentUids = Array.isArray(uids) ? uids.slice(-100) : [];
+      const matchingUids: number[] = [];
 
-      for (const uid of recentUids) {
-        const msg = await client.fetchOne(uid, { source: true, envelope: true }, { uid: true });
+      if (recentUids.length > 0) {
+        for await (const msg of client.fetch(recentUids, { envelope: true }, { uid: true })) {
+          const fromText = (msg.envelope?.from ?? [])
+            .map((f) => `${f.name || ""} ${f.address || ""}`)
+            .join(" ");
+          const subject = msg.envelope?.subject || "";
+          if (isJobAlertEmail(fromText, subject)) {
+            matchingUids.push(msg.uid);
+          }
+        }
+      }
+
+      for (const uid of matchingUids.slice(-10)) {
+        const msg = await client.fetchOne(uid, { source: true }, { uid: true });
         if (!msg || !msg.source) continue;
 
         const parsed = await simpleParser(msg.source);
         const fromText = parsed.from?.text || "";
         const subject = parsed.subject || "";
-
-        if (!isJobAlertEmail(fromText, subject)) {
-          continue;
-        }
 
         emailsScanned += 1;
         const source = detectSourceFromSender(fromText, subject);

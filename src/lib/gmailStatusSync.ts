@@ -169,9 +169,22 @@ export async function syncApplicationStatusesFromGmail(daysBack = 7): Promise<St
     try {
       const since = new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000);
       const uids = await client.search({ since }, { uid: true });
-      const recentUids = Array.isArray(uids) ? uids.slice(-60) : [];
+      const recentUids = Array.isArray(uids) ? uids.slice(-150) : [];
+      const candidateUids: number[] = [];
 
-      for (const uid of recentUids) {
+      if (recentUids.length > 0) {
+        for await (const msg of client.fetch(recentUids, { envelope: true }, { uid: true })) {
+          const fromText = (msg.envelope?.from ?? [])
+            .map((f) => `${f.name || ""} ${f.address || ""}`)
+            .join(" ");
+          const subject = msg.envelope?.subject || "";
+          if (looksLikeApplicationEmail(fromText, subject, "", knownCompanies)) {
+            candidateUids.push(msg.uid);
+          }
+        }
+      }
+
+      for (const uid of candidateUids.slice(-15)) {
         const msg = await client.fetchOne(uid, { source: true }, { uid: true });
         if (!msg || !msg.source) continue;
 
@@ -179,10 +192,6 @@ export async function syncApplicationStatusesFromGmail(daysBack = 7): Promise<St
         const fromText = parsed.from?.text || "";
         const subject = parsed.subject || "";
         const bodyText = (parsed.text || parsed.html || "").replace(/<[^>]+>/g, " ");
-
-        if (!looksLikeApplicationEmail(fromText, subject, bodyText, knownCompanies)) {
-          continue;
-        }
 
         emailsChecked += 1;
         const classified = await classifyEmailWithGemini({
