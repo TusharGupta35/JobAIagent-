@@ -192,14 +192,21 @@ export async function ingestAndScoreJob(
 async function ingestBatch(
   items: NormalizedJobInput[],
   maxAgeHours: number,
-  concurrency = 4
+  concurrency = 4,
+  maxItems = 20
 ): Promise<{
   created: number;
   shortlistedIds: Array<{ jobId: string; score: number }>;
 }> {
   let created = 0;
   const shortlistedIds: Array<{ jobId: string; score: number }> = [];
-  const capped = items.slice(0, 15);
+  const targetCityRe = /\b(mumbai|navi mumbai|thane|pune|delhi|ncr|new delhi|gurugram|gurgaon|noida)\b/i;
+  const prioritized = [...items].sort((a, b) => {
+    const aHit = targetCityRe.test(a.location) ? 0 : 1;
+    const bHit = targetCityRe.test(b.location) ? 0 : 1;
+    return aHit - bHit;
+  });
+  const capped = prioritized.slice(0, maxItems);
 
   for (let i = 0; i < capped.length; i += concurrency) {
     const slice = capped.slice(i, i + concurrency);
@@ -281,7 +288,7 @@ export async function runWatchlistScan(options?: {
       errors.push(`Gmail Alerts: ${alertRes.error}`);
     } else {
       jobsFound += alertRes.jobsExtracted.length;
-      const batch = await ingestBatch(alertRes.jobsExtracted, options?.maxAgeHours ?? 48);
+      const batch = await ingestBatch(alertRes.jobsExtracted, options?.maxAgeHours ?? 48, 4, 40);
       jobsNew += batch.created;
       jobsShortlisted += batch.shortlistedIds.length;
       shortlistedToPrep.push(...batch.shortlistedIds);

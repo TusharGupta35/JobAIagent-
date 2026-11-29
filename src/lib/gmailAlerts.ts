@@ -23,7 +23,25 @@ function detectSourceFromSender(fromText: string, subject: string): string {
 }
 
 function isJobAlertEmail(fromText: string, subject: string): boolean {
-  const hay = `${fromText} ${subject}`.toLowerCase();
+  const fromLower = fromText.toLowerCase();
+  const subjLower = subject.toLowerCase();
+
+  // Skip application confirmation / status emails (handled by Gmail Status Sync)
+  if (/\b(you applied|application submitted|application confirmation|thanks for applying)\b/i.test(subjLower)) {
+    return false;
+  }
+
+  const isDedicatedAlertSender =
+    fromLower.includes("jobalerts-noreply@linkedin.com") ||
+    fromLower.includes("jobs-noreply@linkedin.com") ||
+    fromLower.includes("naukrialerts@naukri.com") ||
+    fromLower.includes("alert@indeed.com");
+
+  if (isDedicatedAlertSender) {
+    return true;
+  }
+
+  const hay = `${fromLower} ${subjLower}`;
   const isKnownBoard =
     hay.includes("linkedin") ||
     hay.includes("naukri") ||
@@ -31,36 +49,117 @@ function isJobAlertEmail(fromText: string, subject: string): boolean {
     hay.includes("wellfound") ||
     hay.includes("instahyre");
   const isAlertSubject =
-    hay.includes("job alert") ||
-    hay.includes("new jobs") ||
-    hay.includes("jobs matching") ||
-    hay.includes("recommended jobs") ||
-    hay.includes("hiring") ||
-    hay.includes("software engineer") ||
-    hay.includes(".net") ||
-    hay.includes("developer");
+    /(job alert|new jobs|jobs matching|recommended jobs|apply now|saved job|jobs found|jobs that await|hiring|software engineer|\.net|developer|full[- ]?stack)/i.test(
+      subjLower
+    );
   return isKnownBoard && isAlertSubject;
 }
 
-function fallbackExtractLinks(text: string, source: string, date: Date): NormalizedJobInput[] {
-  const urlRegex = /https?:\/\/[^\s"'<>]+/g;
-  const matches = text.match(urlRegex) ?? [];
-  const jobLinks = matches.filter((u) =>
-    /(linkedin\.com\/jobs\/view|naukri\.com\/job-listings|indeed\.com\/(viewjob|rc\/clk)|boards\.greenhouse\.io|jobs\.lever\.co|jobs\.ashbyhq\.com)/i.test(
-      u
-    )
-  );
+/** Normalize LinkedIn `/comm/jobs/view/<id>?...` links and strip noisy tracking tokens. */
+function cleanAlertJobUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim().replace(/[)>.,;]+$/, "");
+  const liMatch = trimmed.match(/linkedin\.com\/(?:comm\/)?jobs\/view\/(\d+)/i);
+  if (liMatch) {
+    return `https://www.linkedin.com/jobs/view/${liMatch[1]}`;
+  }
 
-  const unique = Array.from(new Set(jobLinks.map(canonicalizeUrl))).slice(0, 15);
-  return unique.map((url, idx) => ({
-    source,
-    company: "From Email Alert",
-    title: `Job Alert Posting #${idx + 1}`,
-    location: "Check Posting",
-    description: `Imported automatically from ${source} email alert. Open posting URL to review full description. Link: ${url}`,
-    url,
-    postedAt: date,
-  }));
+  try {
+    const parsed = new URL(trimmed);
+    const noisyParams = [
+      "trackingId",
+      "refId",
+      "lipi",
+      "midToken",
+      "midSig",
+      "trk",
+      "trkEmail",
+      "eid",
+      "otpToken",
+      "utm_source",
+      "utm_medium",
+      "utm_campaign",
+      "utm_term",
+      "utm_content",
+    ];
+    for (const key of noisyParams) {
+      parsed.searchParams.delete(key);
+    }
+    parsed.hash = "";
+    return parsed.toString().replace(/\/$/, "");
+  } catch {
+    return canonicalizeUrl(trimmed);
+  }
+}
+
+/** Reduce bloated 100KB HTML emails & 450-char tracking URLs into crisp plain text before Gemini. */
+function compactEmailBody(text: string, html: string): string {
+  let base = text.trim();
+  if (base.length < 150 && html) {
+    base = html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(
+        /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
+        (_m, href: string, inner: string) => {
+          const label = inner.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+          return label ? ` ${label} (${href}) ` : ` ${href} `;
+        }
+      )
+      .replace(/<[^>]+>/g, "\n")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&");
+  }
+
+  return base
+    .replace(/https?:\/\/[^\s"'<>)]+/g, (url) => cleanAlertJobUrl(url))
+    .replace(/\r/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, 12000);
+}
+
+/** Deterministic parser fallback for LinkedIn/Naukri/Indeed alerts when Gemini is unavailable. */
+function fallbackExtractLinks(text: string, source: string, subject: string, date: Date): NormalizedJobInput[] {
+  const lines = text
+    .split(/\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const results: NormalizedJobInput[] = [];
+  const seenUrls = new Set<string>();
+
+  for (let i = 0; i < lines.length; i++) {
+    const urlMatch = lines[i].match(
+      /https?:\/\/[^\s"'<>)]*(?:linkedin\.com\/(?:comm\/)?jobs\/view\/\d+|naukri\.com\/job-listings[^\s"'<>)]*|indeed\.com\/(?:viewjob|rc\/clk)[^\s"'<>)]*|boards\.greenhouse\.io\/[^\s"'<>)]*|jobs\.lever\.co\/[^\s"'<>)]*|jobs\.ashbyhq\.com\/[^\s"'<>)]*)/i
+    );
+    if (!urlMatch) continue;
+
+    const cleanUrl = cleanAlertJobUrl(urlMatch[0]);
+    if (seenUrls.has(cleanUrl)) continue;
+    seenUrls.add(cleanUrl);
+
+    // Walk backwards up to 5 non-empty lines before "View job:" to capture title, company, location
+    const prevLines = lines
+      .slice(Math.max(0, i - 5), i)
+      .filter((l) => !/^(view job|apply now|\d+ (connection|school|company)|your (saved )?job|new jobs)/i.test(l));
+
+    const title = prevLines[prevLines.length - 3] || prevLines[0] || "Software Engineer Role";
+    const company = prevLines[prevLines.length - 2] || "From Email Alert";
+    const location = prevLines[prevLines.length - 1] || "India";
+
+    results.push({
+      source,
+      company: company.slice(0, 100),
+      title: title.slice(0, 140),
+      location: location.slice(0, 100),
+      workArrangement: /remote/i.test(location) ? "remote" : "unknown",
+      description: `Role: ${title} | Company: ${company} | Location: ${location}\nImported automatically from ${source} (${subject}). Open posting URL for full description: ${cleanUrl}`,
+      url: cleanUrl,
+      postedAt: date,
+    });
+  }
+
+  return results.slice(0, 15);
 }
 
 async function extractJobsWithGemini(params: {
@@ -70,7 +169,7 @@ async function extractJobsWithGemini(params: {
   emailDate: Date;
 }): Promise<NormalizedJobInput[]> {
   if (!hasConfiguredGeminiKey()) {
-    return fallbackExtractLinks(params.bodyText, params.source, params.emailDate);
+    return fallbackExtractLinks(params.bodyText, params.source, params.subject, params.emailDate);
   }
 
   try {
@@ -81,7 +180,7 @@ async function extractJobsWithGemini(params: {
       {
         contents: JSON.stringify({
           subject: params.subject,
-          emailContent: params.bodyText.slice(0, 14000),
+          emailContent: params.bodyText.slice(0, 12000),
         }),
         config: {
           systemInstruction: `Extract individual job listings from this job-alert email.
@@ -111,7 +210,7 @@ Only return real job postings that have a title, company name, and direct job UR
           },
         },
       },
-      12000
+      22000
     );
 
     const parsed = JSON.parse(response.text || "{}") as {
@@ -125,17 +224,27 @@ Only return real job postings that have a title, company name, and direct job UR
     };
 
     const items = (parsed.jobs ?? []).filter((j) => j.url && j.title && j.company);
-    return items.map((j) => ({
-      source: params.source,
-      company: j.company.trim(),
-      title: j.title.trim(),
-      location: j.location.trim() || "India",
-      description: `${j.summary.trim()}\n\nImported from ${params.source}: ${params.subject}`,
-      url: canonicalizeUrl(j.url),
-      postedAt: params.emailDate,
-    }));
+    if (items.length === 0) {
+      return fallbackExtractLinks(params.bodyText, params.source, params.subject, params.emailDate);
+    }
+
+    return items.map((j) => {
+      const cleanUrl = cleanAlertJobUrl(j.url);
+      const loc = j.location.trim() || "India";
+      const snippet = j.summary.trim() || "Job alert listing";
+      return {
+        source: params.source,
+        company: j.company.trim(),
+        title: j.title.trim(),
+        location: loc,
+        workArrangement: /remote/i.test(loc) ? "remote" : /hybrid/i.test(loc) ? "hybrid" : "unknown",
+        description: `Role: ${j.title.trim()} | Company: ${j.company.trim()} | Location: ${loc}\nSnippet: ${snippet}\nImported from ${params.source}: ${params.subject}\nURL: ${cleanUrl}`,
+        url: cleanUrl,
+        postedAt: params.emailDate,
+      };
+    });
   } catch {
-    return fallbackExtractLinks(params.bodyText, params.source, params.emailDate);
+    return fallbackExtractLinks(params.bodyText, params.source, params.subject, params.emailDate);
   }
 }
 
@@ -184,7 +293,7 @@ export async function fetchGmailJobAlerts(hoursBack = 24): Promise<AlertExtracti
         }
       }
 
-      const targetUids = matchingUids.slice(-4);
+      const targetUids = matchingUids.slice(-6);
       if (targetUids.length > 0) {
         for await (const msg of client.fetch(targetUids, { source: true }, { uid: true })) {
           if (!msg.source) continue;
@@ -194,7 +303,7 @@ export async function fetchGmailJobAlerts(hoursBack = 24): Promise<AlertExtracti
           rawAlerts.push({
             source: detectSourceFromSender(fromText, subject),
             subject,
-            bodyText: [parsed.text || "", parsed.html || ""].join("\n").slice(0, 20000),
+            bodyText: compactEmailBody(parsed.text || "", parsed.html || ""),
             emailDate: parsed.date ?? new Date(),
           });
         }
@@ -207,9 +316,15 @@ export async function fetchGmailJobAlerts(hoursBack = 24): Promise<AlertExtracti
 
     // Run Gemini extraction after closing IMAP so the socket never times out
     emailsScanned = rawAlerts.length;
+    const seenUrls = new Set<string>();
     const batches = await Promise.all(rawAlerts.map((a) => extractJobsWithGemini(a)));
     for (const items of batches) {
-      jobsExtracted.push(...items);
+      for (const item of items) {
+        if (!seenUrls.has(item.url)) {
+          seenUrls.add(item.url);
+          jobsExtracted.push(item);
+        }
+      }
     }
 
     return { emailsScanned, jobsExtracted };

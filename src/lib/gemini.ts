@@ -177,6 +177,7 @@ Score the job out of 100 using exact category ceilings:
 - roleScore: 0 to 10
 - locationScore: 0 to 10 (8-10 if Mumbai/Delhi/NCR/Pune/India Remote; 5 if other Indian city or global/anywhere remote; 0-2 if restricted to non-India countries like UK/US/EU only)
 - compensationScore: 0 to 5 (3 neutral if salary is undisclosed; 5 if meets/exceeds target; 0 if below minimum)
+- EMAIL ALERT DIGEST RULE: If description shows it was imported from an email alert ("Imported from ..._alert") without full JD paragraphs, evaluate fairly using the title tech keywords (e.g., ".NET", "Full Stack", "C#", "Software Engineer"), stated years range, company, and location—note briefly to open the link for full JD, and do not give artificial 0s solely for a compact email snippet.
 totalScore MUST equal the sum of the 6 category scores.`;
 
   const promptPayload = {
