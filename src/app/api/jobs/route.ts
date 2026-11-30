@@ -59,7 +59,10 @@ export async function PATCH(req: Request) {
   if (action === "skip") {
     await prisma.job.update({
       where: { id },
-      data: { status: "Rejected" },
+      data: {
+        status: "Rejected",
+        suspiciousReason: job.suspiciousReason || "Skipped manually by you",
+      },
     });
     if (job.application && ["Shortlisted", "Application Prepared", "Awaiting Approval"].includes(job.application.status)) {
       await prisma.application.delete({ where: { id: job.application.id } });

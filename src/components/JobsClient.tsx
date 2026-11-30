@@ -15,6 +15,9 @@ import {
   ChevronDown,
   ChevronUp,
   Zap,
+  MapPin,
+  Building2,
+  AlertCircle,
 } from "lucide-react";
 
 export interface JobWithMatch {
@@ -77,6 +80,55 @@ function parseList(json: string): string[] {
   }
 }
 
+function formatSourceLabel(source: string): string {
+  const map: Record<string, string> = {
+    linkedin_alert: "LinkedIn Alert",
+    naukri_alert: "Naukri Alert",
+    indeed_alert: "Indeed Alert",
+    gmail_alert: "Gmail Alert",
+    remotive_feed: "Remotive",
+    jobicy_india: "Jobicy India",
+    himalayas_feed: "Himalayas",
+    arbeitnow_feed: "Arbeitnow",
+    greenhouse: "Greenhouse",
+    lever: "Lever",
+    ashby: "Ashby",
+    web_scraper: "Career Page",
+    manual: "Manual Paste",
+    gmail_status: "Email Sync",
+  };
+  return map[source] || source;
+}
+
+function getScoreBadgeClasses(score?: number | null): string {
+  if (score === undefined || score === null) {
+    return "surface-subcard text-muted border border-theme";
+  }
+  if (score >= 80) {
+    return "bg-emerald-500/15 text-emerald-400 border border-emerald-500/35";
+  }
+  if (score >= 70) {
+    return "bg-sky-500/15 text-sky-400 border border-sky-500/35";
+  }
+  if (score >= 60) {
+    return "bg-amber-500/15 text-amber-400 border border-amber-500/35";
+  }
+  return "bg-rose-500/15 text-rose-400 border border-rose-500/35";
+}
+
+function getRejectionReason(job: JobWithMatch): string {
+  if (job.suspiciousReason) {
+    return job.suspiciousReason;
+  }
+  if (job.match && job.match.totalScore < 60 && job.match.reasoning) {
+    return `Low Match (${job.match.totalScore}/100): ${job.match.reasoning}`;
+  }
+  if (job.match?.reasoning) {
+    return job.match.reasoning;
+  }
+  return "Filtered or rejected during screening.";
+}
+
 type JobFilterTab = "active" | "shortlisted" | "high" | "applied" | "rejected" | "all";
 
 export function JobsClient({ initialJobs }: { initialJobs: JobWithMatch[] }) {
@@ -87,7 +139,7 @@ export function JobsClient({ initialJobs }: { initialJobs: JobWithMatch[] }) {
   const [showAdd, setShowAdd] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [busyJobId, setBusyJobId] = useState<string | null>(null);
-  const [expandedJdId, setExpandedJdId] = useState<string | null>(null);
+  const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -225,6 +277,7 @@ export function JobsClient({ initialJobs }: { initialJobs: JobWithMatch[] }) {
         return;
       }
       await reloadJobs();
+      setExpandedJobId(jobId);
       setFeedback("Tailored summary, verified bullets, and draft answers prepared.");
     } finally {
       setBusyJobId(null);
@@ -253,17 +306,18 @@ export function JobsClient({ initialJobs }: { initialJobs: JobWithMatch[] }) {
     ["shortlisted", `Shortlisted 70+ (${shortlistedJobs.length})`],
     ["high", `Strong 80+ (${strongJobs.length})`],
     ["applied", `Applied (${appliedJobs.length})`],
-    ["rejected", `Skipped (${rejectedJobs.length})`],
+    ["rejected", `Rejected / Skipped (${rejectedJobs.length})`],
     ["all", `All (${jobs.length})`],
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Jobs & Gemini Scoring</h2>
+          <h2 className="text-2xl font-bold tracking-tight">Jobs & Match Feed</h2>
           <p className="text-sm text-secondary mt-1">
-            Review matched roles, prepare tailored answers, and mark applications or skip low-fit postings.
+            Click any job card to expand its AI brief, score breakdown, and tailored resume materials.
           </p>
         </div>
         <button
@@ -338,7 +392,7 @@ export function JobsClient({ initialJobs }: { initialJobs: JobWithMatch[] }) {
         </form>
       )}
 
-      {/* Search & Accurate Dynamic Tabs */}
+      {/* Filter Tabs & Search */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2 text-xs">
           {tabs.map(([key, label]) => (
@@ -368,294 +422,346 @@ export function JobsClient({ initialJobs }: { initialJobs: JobWithMatch[] }) {
         </div>
       </div>
 
-      {/* Clean Uniform Job Feed */}
+      {/* Minimal Job Cards */}
       {filtered.length === 0 ? (
         <div className="surface-card rounded-xl p-10 text-center text-sm text-secondary space-y-2">
           <div className="font-medium">No jobs in this view.</div>
           <div className="text-xs text-muted">
-            Go to <strong>Automation</strong> to run a 24h scan, or click{" "}
+            Go to <strong>Sources</strong> to run a scan, or click{" "}
             <strong>Paste JD to Analyze</strong> above.
           </div>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-2.5">
           {filtered.map((job) => {
+            const isExpanded = expandedJobId === job.id;
+            const isBusy = busyJobId === job.id;
             const matching = job.match ? parseList(job.match.matchingSkillsJson) : [];
             const missing = job.match ? parseList(job.match.missingSkillsJson) : [];
-            const isBusy = busyJobId === job.id;
-            const jdOpen = expandedJdId === job.id;
+            const isRejected = job.status === "Rejected";
 
             return (
-              <article key={job.id} className="surface-card rounded-xl p-5 space-y-4">
-                {/* Uniform Header Row */}
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="min-w-0 flex-1 space-y-1">
+              <article
+                key={job.id}
+                className="surface-card rounded-xl transition-colors overflow-hidden"
+              >
+                {/* Minimal Collapsed Row */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setExpandedJobId(isExpanded ? null : job.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setExpandedJobId(isExpanded ? null : job.id);
+                    }
+                  }}
+                  className="p-4 cursor-pointer hover:bg-white/[0.02] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-base font-semibold">
-                        {job.company} — {job.title}
-                      </h3>
-                      <span className="surface-subcard rounded-md px-2 py-0.5 text-[11px] font-medium text-secondary">
+                      <h3 className="text-sm sm:text-base font-semibold truncate">{job.title}</h3>
+                      <span className="surface-subcard rounded px-2 py-0.5 text-[11px] font-medium text-secondary">
                         {job.status}
                       </span>
                     </div>
-                    <div className="text-xs text-secondary">
-                      {job.location} · {job.workArrangement} · Source: {job.source}
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-secondary">
+                      <span className="inline-flex items-center gap-1 font-medium text-primary">
+                        <Building2 className="h-3.5 w-3.5 text-muted" />
+                        {job.company}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="h-3.5 w-3.5 text-muted" />
+                        {job.location}
+                      </span>
+                      {job.workArrangement && job.workArrangement !== "unknown" && (
+                        <span className="capitalize text-muted">· {job.workArrangement}</span>
+                      )}
+                      <span className="text-muted">· {formatSourceLabel(job.source)}</span>
                     </div>
+
+                    {/* Explicit Rejection Reason on Rejected / Skipped cards */}
+                    {isRejected && (
+                      <div className="flex items-start gap-1.5 text-xs text-rose-400 pt-0.5">
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                        <span className="line-clamp-2">{getRejectionReason(job)}</span>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Right-aligned Score Pill */}
-                  <div className="shrink-0 text-right">
+                  {/* Right Side: Score + Quick Actions + Expand */}
+                  <div
+                    className="flex flex-wrap items-center gap-2 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     {job.match ? (
-                      <>
-                        <div className="accent-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold">
-                          <span>{job.match.totalScore}/100 · {job.match.recommendation}</span>
-                          {job.match.confidence === "low" && (
-                            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-400">
-                              Fallback
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-muted mt-1">
-                          Resume: {job.match.suggestedVariant}
-                        </div>
-                      </>
-                    ) : (
-                      <div className="surface-subcard inline-flex items-center rounded-full px-3 py-1 text-xs text-muted">
-                        Not Scored Yet
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {job.isSuspicious && (
-                  <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-500">
-                    Filtered / Flagged: {job.suspiciousReason}
-                  </div>
-                )}
-
-                {/* Score Breakdown */}
-                {job.match && (
-                  <div className="space-y-2.5">
-                    <p className="text-sm text-secondary leading-relaxed">{job.match.reasoning}</p>
-
-                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-[11px]">
-                      <ScoreCell label="Skills" val={job.match.skillScore} max={35} />
-                      <ScoreCell label="Experience" val={job.match.experienceScore} max={20} />
-                      <ScoreCell label="Work" val={job.match.responsibilitiesScore} max={20} />
-                      <ScoreCell label="Role" val={job.match.roleScore} max={10} />
-                      <ScoreCell label="Location" val={job.match.locationScore} max={10} />
-                      <ScoreCell label="Comp" val={job.match.compensationScore} max={5} />
-                    </div>
-
-                    {(matching.length > 0 || missing.length > 0) && (
-                      <div className="flex flex-wrap gap-1.5 text-xs">
-                        {matching.slice(0, 6).map((s) => (
-                          <span
-                            key={s}
-                            className="rounded bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-emerald-500"
-                          >
-                            + {s}
-                          </span>
-                        ))}
-                        {missing.slice(0, 5).map((s) => (
-                          <span
-                            key={s}
-                            className="rounded bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-amber-500"
-                          >
-                            Gap: {s}
-                          </span>
-                        ))}
-                        {missing.length > 5 && (
-                          <span className="surface-subcard rounded px-2 py-0.5 text-muted">
-                            +{missing.length - 5} more gaps
-                          </span>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${getScoreBadgeClasses(
+                          job.match.totalScore
+                        )}`}
+                      >
+                        {job.match.totalScore}/100 · {job.match.recommendation}
+                        {job.match.confidence === "low" && (
+                          <span className="text-[10px] font-normal opacity-80">(Fallback)</span>
                         )}
-                      </div>
+                      </span>
+                    ) : (
+                      <span className="surface-subcard rounded-full px-2.5 py-1 text-xs text-muted border border-theme">
+                        Not Scored
+                      </span>
                     )}
-                  </div>
-                )}
 
-                {/* Collapsible JD Preview */}
-                {jdOpen && (
-                  <div className="surface-subcard rounded-lg p-3.5 text-xs text-secondary max-h-60 overflow-y-auto whitespace-pre-wrap leading-relaxed">
-                    {job.description}
-                  </div>
-                )}
-
-                {/* Action Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-theme">
-                  <div className="flex flex-wrap items-center gap-2">
                     <a
                       href={job.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="surface-subcard inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-secondary hover:opacity-90"
+                      title="Open original posting"
+                      className="surface-subcard inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-secondary hover:opacity-90"
                     >
-                      Open Posting <ExternalLink className="h-3.5 w-3.5" />
+                      Open <ExternalLink className="h-3 w-3" />
                     </a>
 
                     <button
                       type="button"
-                      onClick={() => setExpandedJdId(jdOpen ? null : job.id)}
-                      className="surface-subcard inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-secondary hover:opacity-90"
+                      onClick={() => setExpandedJobId(isExpanded ? null : job.id)}
+                      className="accent-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium"
                     >
-                      {jdOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                      {jdOpen ? "Hide JD" : "View JD"}
-                    </button>
-
-                    {(!job.match || job.match.confidence === "low") && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => runJobAction(job.id, "score", "Job scored with Gemini.")}
-                        className="accent-pill inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-50"
-                      >
-                        <Zap className="h-3.5 w-3.5" />
-                        {isBusy ? "Scoring..." : job.match ? "Re-score with Gemini" : "Score with AI"}
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => handlePrepareApplication(job.id)}
-                      className="accent-pill inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-50"
-                    >
-                      <FileText className="h-3.5 w-3.5" />
-                      {isBusy ? "Working..." : "Prepare Resume & Answers"}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() =>
-                        runJobAction(job.id, "shortlist", "Added to Applied & Status Tracker (Shortlisted).")
-                      }
-                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-500 hover:opacity-90 disabled:opacity-50"
-                    >
-                      <Check className="h-3.5 w-3.5" /> Shortlist
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => runJobAction(job.id, "applied", "Marked as Applied in Tracker!")}
-                      className="accent-btn inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Mark Applied
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    {job.status !== "Rejected" && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => runJobAction(job.id, "skip", "Job skipped and moved to Skipped tab.")}
-                        className="surface-subcard inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-muted hover:text-rose-500 disabled:opacity-50"
-                      >
-                        <X className="h-3.5 w-3.5" /> Skip
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => handleDeleteJob(job.id)}
-                      title="Delete job permanently"
-                      className="surface-subcard rounded-lg p-1.5 text-muted hover:text-rose-500 disabled:opacity-50"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      {isExpanded ? "Hide Brief" : "View Brief"}
+                      {isExpanded ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
                     </button>
                   </div>
                 </div>
 
-                {/* Prepared Application Materials */}
-                {job.application?.tailoredSummary && (
-                  <div className="surface-subcard rounded-lg p-4 space-y-3 text-xs">
-                    <div className="font-semibold" style={{ color: "var(--accent-text)" }}>
-                      Prepared Application Materials
+                {/* Expanded Job Brief & Actions */}
+                {isExpanded && (
+                  <div className="border-t border-theme bg-black/15 p-4 space-y-4">
+                    {/* Match Summary + Suggested Resume */}
+                    {job.match && (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold" style={{ color: "var(--accent-text)" }}>
+                            AI Match Brief
+                          </span>
+                          <span className="text-muted">
+                            Recommended Resume:{" "}
+                            <strong className="text-secondary">{job.match.suggestedVariant}</strong>
+                          </span>
+                        </div>
+
+                        <p className="text-xs sm:text-sm text-secondary leading-relaxed">
+                          {job.match.reasoning}
+                        </p>
+
+                        {/* Compact 6-metric grid */}
+                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-[11px]">
+                          <ScoreCell label="Skills" val={job.match.skillScore} max={35} />
+                          <ScoreCell label="Exp" val={job.match.experienceScore} max={20} />
+                          <ScoreCell label="Work" val={job.match.responsibilitiesScore} max={20} />
+                          <ScoreCell label="Role" val={job.match.roleScore} max={10} />
+                          <ScoreCell label="Location" val={job.match.locationScore} max={10} />
+                          <ScoreCell label="Comp" val={job.match.compensationScore} max={5} />
+                        </div>
+
+                        {(matching.length > 0 || missing.length > 0) && (
+                          <div className="flex flex-wrap gap-1.5 text-[11px]">
+                            {matching.slice(0, 6).map((s) => (
+                              <span
+                                key={s}
+                                className="rounded bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-emerald-400"
+                              >
+                                + {s}
+                              </span>
+                            ))}
+                            {missing.slice(0, 5).map((s) => (
+                              <span
+                                key={s}
+                                className="rounded bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-amber-400"
+                              >
+                                Gap: {s}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Raw Job Brief / Snippet */}
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-medium text-muted">Job Description / Brief</div>
+                      <div className="surface-subcard rounded-lg p-3 text-xs text-secondary max-h-52 overflow-y-auto whitespace-pre-wrap leading-relaxed">
+                        {job.description}
+                      </div>
                     </div>
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-muted font-medium">Tailored Summary</span>
+
+                    {/* Action Bar inside Expanded Brief */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-theme">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(!job.match || job.match.confidence === "low") && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => runJobAction(job.id, "score", "Job scored with Gemini.")}
+                            className="accent-pill inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+                          >
+                            <Zap className="h-3.5 w-3.5" />
+                            {isBusy ? "Scoring..." : job.match ? "Re-score with Gemini" : "Score with AI"}
+                          </button>
+                        )}
+
                         <button
                           type="button"
-                          onClick={() =>
-                            copyText(`sum-${job.id}`, job.application?.tailoredSummary || "")
-                          }
-                          className="inline-flex items-center gap-1 text-[11px] text-secondary hover:opacity-80"
+                          disabled={isBusy}
+                          onClick={() => handlePrepareApplication(job.id)}
+                          className="accent-pill inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-50"
                         >
-                          <Copy className="h-3 w-3" />
-                          {copiedKey === `sum-${job.id}` ? "Copied!" : "Copy"}
+                          <FileText className="h-3.5 w-3.5" />
+                          {isBusy ? "Working..." : "Prepare Resume & Answers"}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            runJobAction(
+                              job.id,
+                              "shortlist",
+                              "Added to Applied & Status Tracker (Shortlisted)."
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-400 hover:opacity-90 disabled:opacity-50"
+                        >
+                          <Check className="h-3.5 w-3.5" /> Shortlist
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => runJobAction(job.id, "applied", "Marked as Applied in Tracker!")}
+                          className="accent-btn inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Mark Applied
                         </button>
                       </div>
-                      <p className="mt-0.5 text-secondary">{job.application.tailoredSummary}</p>
+
+                      <div className="flex items-center gap-1.5">
+                        {job.status !== "Rejected" && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              runJobAction(job.id, "skip", "Job skipped and moved to Rejected / Skipped.")
+                            }
+                            className="surface-subcard inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-muted hover:text-rose-400 disabled:opacity-50"
+                          >
+                            <X className="h-3.5 w-3.5" /> Skip
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleDeleteJob(job.id)}
+                          title="Delete job permanently"
+                          className="surface-subcard rounded-lg p-1.5 text-muted hover:text-rose-400 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
-                    {(() => {
-                      const draft = parseDraft(job.application?.draftAnswersJson);
-                      if (!draft) return null;
-                      return (
-                        <>
-                          {draft.selectedAchievements && draft.selectedAchievements.length > 0 && (
-                            <div>
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-muted font-medium">Selected Resume Bullets</span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    copyText(
-                                      `bul-${job.id}`,
-                                      draft.selectedAchievements!
-                                        .map((b) => `• ${b.tailoredBullet}`)
-                                        .join("\n")
-                                    )
-                                  }
-                                  className="inline-flex items-center gap-1 text-[11px] text-secondary hover:opacity-80"
-                                >
-                                  <Copy className="h-3 w-3" />
-                                  {copiedKey === `bul-${job.id}` ? "Copied!" : "Copy All"}
-                                </button>
-                              </div>
-                              <ul className="mt-1 space-y-1 list-disc list-inside text-secondary">
-                                {draft.selectedAchievements.map((b, idx) => (
-                                  <li key={idx}>{b.tailoredBullet}</li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                          {draft.draftAnswers && draft.draftAnswers.length > 0 && (
-                            <div>
-                              <div className="text-muted font-medium">Draft Application Answers</div>
-                              <div className="mt-1 space-y-1.5">
-                                {draft.draftAnswers.map((a, idx) => (
-                                  <div key={idx} className="surface-card rounded p-2">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <span className="font-medium">{a.question}</span>
-                                      <div className="flex items-center gap-2">
-                                        {a.needsUserInput && (
-                                          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-500">
-                                            NEEDS USER INPUT
-                                          </span>
-                                        )}
-                                        <button
-                                          type="button"
-                                          onClick={() => copyText(`ans-${job.id}-${idx}`, a.answer)}
-                                          className="inline-flex items-center gap-1 text-[10px] text-secondary hover:opacity-80"
-                                        >
-                                          <Copy className="h-2.5 w-2.5" />
-                                          {copiedKey === `ans-${job.id}-${idx}` ? "Copied!" : "Copy"}
-                                        </button>
-                                      </div>
-                                    </div>
-                                    <div className="text-secondary mt-0.5">{a.answer}</div>
+
+                    {/* Prepared Application Materials */}
+                    {job.application?.tailoredSummary && (
+                      <div className="surface-subcard rounded-lg p-4 space-y-3 text-xs">
+                        <div className="font-semibold" style={{ color: "var(--accent-text)" }}>
+                          Prepared Application Materials
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-muted font-medium">Tailored Summary</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                copyText(`sum-${job.id}`, job.application?.tailoredSummary || "")
+                              }
+                              className="inline-flex items-center gap-1 text-[11px] text-secondary hover:opacity-80"
+                            >
+                              <Copy className="h-3 w-3" />
+                              {copiedKey === `sum-${job.id}` ? "Copied!" : "Copy"}
+                            </button>
+                          </div>
+                          <p className="mt-0.5 text-secondary">{job.application.tailoredSummary}</p>
+                        </div>
+                        {(() => {
+                          const draft = parseDraft(job.application?.draftAnswersJson);
+                          if (!draft) return null;
+                          return (
+                            <>
+                              {draft.selectedAchievements && draft.selectedAchievements.length > 0 && (
+                                <div>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-muted font-medium">Selected Resume Bullets</span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        copyText(
+                                          `bul-${job.id}`,
+                                          draft.selectedAchievements!
+                                            .map((b) => `• ${b.tailoredBullet}`)
+                                            .join("\n")
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1 text-[11px] text-secondary hover:opacity-80"
+                                    >
+                                      <Copy className="h-3 w-3" />
+                                      {copiedKey === `bul-${job.id}` ? "Copied!" : "Copy All"}
+                                    </button>
                                   </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </>
-                      );
-                    })()}
+                                  <ul className="mt-1 space-y-1 list-disc list-inside text-secondary">
+                                    {draft.selectedAchievements.map((b, idx) => (
+                                      <li key={idx}>{b.tailoredBullet}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                              {draft.draftAnswers && draft.draftAnswers.length > 0 && (
+                                <div>
+                                  <div className="text-muted font-medium">Draft Application Answers</div>
+                                  <div className="mt-1 space-y-1.5">
+                                    {draft.draftAnswers.map((a, idx) => (
+                                      <div key={idx} className="surface-card rounded p-2">
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="font-medium">{a.question}</span>
+                                          <div className="flex items-center gap-2">
+                                            {a.needsUserInput && (
+                                              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-400">
+                                                NEEDS USER INPUT
+                                              </span>
+                                            )}
+                                            <button
+                                              type="button"
+                                              onClick={() => copyText(`ans-${job.id}-${idx}`, a.answer)}
+                                              className="inline-flex items-center gap-1 text-[10px] text-secondary hover:opacity-80"
+                                            >
+                                              <Copy className="h-2.5 w-2.5" />
+                                              {copiedKey === `ans-${job.id}-${idx}` ? "Copied!" : "Copy"}
+                                            </button>
+                                          </div>
+                                        </div>
+                                        <div className="text-secondary mt-0.5">{a.answer}</div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
+                      </div>
+                    )}
                   </div>
                 )}
               </article>
