@@ -1,11 +1,11 @@
 import { GoogleGenAI, GenerateContentParameters, GenerateContentResponse } from "@google/genai";
 
 const DEFAULT_FALLBACK_MODELS = [
-  "gemini-3.5-flash",
-  "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
-  "gemini-3-flash-preview",
+  "gemini-3.5-flash-lite",
   "gemini-flash-lite-latest",
+  "gemini-3.5-flash",
+  "gemini-3-flash-preview",
 ];
 
 /** Returns true if an API key is configured and non-placeholder. */
@@ -16,7 +16,7 @@ export function hasConfiguredGeminiKey(): boolean {
 
 /** Build ordered unique list of models to try (configured primary first, then Flash fallbacks). */
 export function getGeminiModelCandidates(): string[] {
-  const configured = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
+  const configured = process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite";
   const unique = new Set<string>([configured, ...DEFAULT_FALLBACK_MODELS]);
   return Array.from(unique);
 }

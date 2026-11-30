@@ -236,7 +236,7 @@ totalScore MUST equal the sum of the 6 category scores.`;
           },
         },
       },
-      15000
+      20000
     );
 
     const text = response.text;

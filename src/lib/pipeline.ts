@@ -150,10 +150,9 @@ export async function ingestAndScoreJob(
     },
   });
 
+  // Keep transient Gemini timeout/fallback jobs in Evaluated (Active) instead of falsely rejecting them
   const finalStatus = analysis.usedFallback
-    ? analysis.totalScore >= 55
-      ? "Evaluated"
-      : "Rejected"
+    ? "Evaluated"
     : analysis.totalScore >= 70
       ? "Shortlisted"
       : analysis.totalScore >= 60
@@ -192,7 +191,7 @@ export async function ingestAndScoreJob(
 async function ingestBatch(
   items: NormalizedJobInput[],
   maxAgeHours: number,
-  concurrency = 4,
+  concurrency = 2,
   maxItems = 20
 ): Promise<{
   created: number;
@@ -213,6 +212,9 @@ async function ingestBatch(
     const results = await Promise.all(
       slice.map((item) => ingestAndScoreJob(item, { maxAgeHours, autoPrepare: false }))
     );
+    if (i + concurrency < capped.length) {
+      await new Promise((r) => setTimeout(r, 250));
+    }
     for (const res of results) {
       if (res.status === "created") {
         created += 1;
@@ -288,7 +290,7 @@ export async function runWatchlistScan(options?: {
       errors.push(`Gmail Alerts: ${alertRes.error}`);
     } else {
       jobsFound += alertRes.jobsExtracted.length;
-      const batch = await ingestBatch(alertRes.jobsExtracted, options?.maxAgeHours ?? 48, 4, 40);
+      const batch = await ingestBatch(alertRes.jobsExtracted, options?.maxAgeHours ?? 48, 2, 40);
       jobsNew += batch.created;
       jobsShortlisted += batch.shortlistedIds.length;
       shortlistedToPrep.push(...batch.shortlistedIds);

@@ -154,9 +154,7 @@ export async function PATCH(req: Request) {
     });
 
     const nextStatus = analysis.usedFallback
-      ? analysis.totalScore >= 55
-        ? "Evaluated"
-        : "Rejected"
+      ? "Evaluated"
       : analysis.totalScore >= 70
         ? "Shortlisted"
         : analysis.totalScore >= 60
